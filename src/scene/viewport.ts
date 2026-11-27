@@ -7,6 +7,7 @@ import { moduleOBB, obbCorners } from '../core/geometry';
 import { bounds, editableOutline, offsetPolygon, siteOutline } from '../core/region';
 import type { Project } from '../core/types';
 import { buildTerrain } from './terrain';
+import { createWater, type Water } from './water';
 import { DECOR, decorModel, groundY } from './decor';
 import { realModel } from '../models/glb';
 import { isOffshore } from '../editor/flag';
@@ -119,6 +120,7 @@ export class Viewport {
   private downAt: { x: number; y: number } | null = null;
   private siteKey = '';
   private water!: THREE.Mesh;
+  private waterFx!: Water;
   private clock = new THREE.Clock();
 
   constructor(
@@ -182,15 +184,12 @@ export class Viewport {
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
 
-    const waterMat = new THREE.MeshPhysicalMaterial({ color: 0x1677a8, roughness: 0.35, metalness: 0.0, transparent: true, opacity: 0.92, clearcoat: 0.4, clearcoatRoughness: 0.5 });
-    this.water = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000, 1, 1), waterMat);
-    this.water.rotation.x = -Math.PI / 2;
-    this.water.position.y = -0.02;
-    this.water.receiveShadow = true;
+    this.waterFx = createWater();
+    this.water = this.waterFx.mesh;
     this.scene.add(this.water);
-    const deep = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ color: 0x0b3a52 }));
+    const deep = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ color: 0x163f47, roughness: 1 }));
     deep.rotation.x = -Math.PI / 2;
-    deep.position.y = -3;
+    deep.position.y = -9;
     this.scene.add(deep);
   }
 
@@ -202,9 +201,7 @@ export class Viewport {
     this.siteGroup.clear();
     const terrain = buildTerrain(site);
     // eau de piscine : turquoise et plus claire ; eau de lac : bleu profond
-    const wm = this.water.material as THREE.MeshPhysicalMaterial;
-    wm.color.set(site.kind === 'pool' ? 0x22a9d4 : 0x1677a8);
-    wm.opacity = site.kind === 'pool' ? 0.72 : 0.92;
+    this.waterFx.setKind(site.kind === 'pool' ? 'pool' : 'lake');
     this.land = terrain.land;
     this.foam = terrain.foam;
     this.siteGroup.add(terrain.group);
@@ -826,7 +823,7 @@ export class Viewport {
     const dt = this.clock.getDelta();
     const t = this.clock.elapsedTime;
     this.onFrame?.(dt);
-    (this.water.material as THREE.MeshPhysicalMaterial).clearcoatRoughness = 0.5 + Math.sin(t * 0.7) * 0.05;
+    this.waterFx.update(dt);
     if (this.foam) this.foam.opacity = 0.4 + Math.sin(t * 1.3) * 0.15;
     if (this.controls.enabled) this.controls.update();
     // ombres : zone centrée sur le point visé, dimensionnée selon le zoom

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bounds, offsetPolygon, siteOutline } from '../core/region';
+import { bounds, distToBoundary, offsetPolygon, pointInPolygon, siteOutline } from '../core/region';
 import type { Site, Vec2 } from '../core/types';
 
 /*
@@ -9,7 +9,6 @@ import type { Site, Vec2 } from '../core/types';
  */
 
 const SAND_W = 16; // largeur de plage (m)
-const SLOPE_W = 4; // pente immergée (m)
 
 function noiseCanvas(size: number, paint: (ctx: CanvasRenderingContext2D, rnd: () => number) => void) {
   const c = document.createElement('canvas');
@@ -152,6 +151,56 @@ export interface Terrain {
   foam: THREE.MeshBasicMaterial;
 }
 
+/**
+ * Fond du lac en relief : plage immergée en pente douce, puis descente vers la profondeur du site.
+ * Sable clair près du bord, sable vert-gris, puis fond sombre au large (vu à travers l'eau transparente).
+ */
+function lakeBed(P: Vec2[], depth: number, wet: THREE.Texture): THREE.Mesh {
+  const b = bounds(P);
+  const pad = 6;
+  const Lx = b.maxX - b.minX + 2 * pad,
+    Lz = b.maxZ - b.minZ + 2 * pad;
+  const step = Math.max(0.8, Math.max(Lx, Lz) / 220);
+  const nx = Math.ceil(Lx / step),
+    nz = Math.ceil(Lz / step);
+  const geo = new THREE.PlaneGeometry(Lx, Lz, nx, nz);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const col = new Float32Array(pos.count * 3);
+  const maxD = Math.max(1.2, Math.min(depth * 1.15, 7));
+  const shallow = new THREE.Color(0xf2e6c8),
+    mid = new THREE.Color(0x9fb79a),
+    deep = new THREE.Color(0x3f6b6e),
+    c = new THREE.Color();
+  // petite variation du fond (bancs de sable, herbiers) pour casser l'uniformité
+  const noise = (x: number, z: number) => Math.sin(x * 0.21 + Math.sin(z * 0.13) * 2) * 0.5 + Math.sin(z * 0.17 - x * 0.07) * 0.5;
+  for (let i = 0; i < pos.count; i++) {
+    const p = { x: pos.getX(i), z: pos.getZ(i) };
+    const d = pointInPolygon(p, P) ? distToBoundary(p, P) : 0;
+    // profil : plage immergée (0 à 5 m du bord), puis tombant vers le fond (jusqu'à ~25 m)
+    const s1 = Math.min(1, d / 5),
+      s2 = THREE.MathUtils.smoothstep(d, 4, 25);
+    const y = 0.06 - 0.9 * s1 - (maxD - 0.9) * s2 + noise(p.x, p.z) * 0.08 * s2;
+    pos.setY(i, y);
+    const k = THREE.MathUtils.clamp((-y - 0.1) / maxD, 0, 1);
+    if (k < 0.35) c.copy(shallow).lerp(mid, k / 0.35);
+    else c.copy(mid).lerp(deep, (k - 0.35) / 0.65);
+    c.multiplyScalar(0.92 + noise(p.x * 1.7, p.z * 1.7) * 0.06);
+    col[i * 3] = c.r;
+    col[i * 3 + 1] = c.g;
+    col[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  const tex = wet.clone();
+  tex.repeat.set(Lx / 6, Lz / 6);
+  tex.needsUpdate = true;
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 1 }));
+  m.receiveShadow = true;
+  return m;
+}
+
 export function buildTerrain(site: Site): Terrain {
   if (site.kind === 'pool') return buildPoolTerrain(site);
   const t = textures();
@@ -187,15 +236,13 @@ export function buildTerrain(site: Site): Terrain {
   const beachOuter = offsetPolygon(P, SAND_W);
   const sand = flat(beachOuter, [P], 0.12, sandMat);
   const grass = flat(square, [offsetPolygon(P, SAND_W - 1)], 0.16, grassMat);
-  // pente immergée : du bord (au sec) vers le fond
-  const slope = band(P, 0.12, offsetPolygon(P, -SLOPE_W), -1.4, wetMat);
   // sable mouillé juste au-dessus de la ligne d'eau
   const wetBand = band(offsetPolygon(P, 1.6), 0.125, P, 0.121, wetMat);
   const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
   const foam = band(offsetPolygon(P, -0.2), 0.01, offsetPolygon(P, -1.1), 0.01, foamMat);
-  const bottom = flat(offsetPolygon(P, -SLOPE_W + 0.2), [], -Math.min(site.depth, 3) * 0.7, new THREE.MeshStandardMaterial({ color: 0x5aa6c2, roughness: 1 }));
+  const bottom = lakeBed(P, site.depth, t.wet);
   sand.name = grass.name = 'land';
-  group.add(grass, sand, wetBand, slope, foam, bottom);
+  group.add(grass, sand, wetBand, foam, bottom);
   return { group, land: [sand, grass], foam: foamMat };
 }
 
