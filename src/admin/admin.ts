@@ -460,10 +460,36 @@ function drawer(): { el: HTMLElement; close: () => void } {
   return { el, close };
 }
 
+interface FleetUnit {
+  type: string;
+  serial: string;
+  commissioned: string | null;
+  status: 'service' | 'repair' | 'stored' | 'retired';
+  nextCheck: string | null;
+  location: string;
+  log: { kind: string; cost: number }[];
+}
+const FLEET_STATUS: Record<FleetUnit['status'], string> = { service: 'En service', repair: 'En réparation', stored: 'En stock', retired: 'Réformé' };
+
+/** Modules possédés par le client (passeports) : base de propositions d'extension et d'entretien. */
+function fleetSection(units: FleetUnit[]): string {
+  if (!units.length) return '<section><h2>Modules possédés</h2><div class="empty">Le client n\'a pas encore renseigné ses modules.</div></section>';
+  const soon = Date.now() + 30 * 864e5;
+  const due = units.filter((u) => u.status !== 'retired' && u.nextCheck && Date.parse(u.nextCheck) < soon).length;
+  const repair = units.filter((u) => u.status === 'repair').length;
+  const value = units.filter((u) => u.status !== 'retired').reduce((a, u) => a + (MODULES.find((m) => m.id === u.type)?.price ?? 0), 0);
+  const rows = units
+    .map((u) => `<tr><td>${esc(MODULES.find((m) => m.id === u.type)?.name ?? u.type)}</td><td>${esc(u.serial || '—')}</td><td>${u.commissioned ? date(u.commissioned) : '—'}</td><td>${FLEET_STATUS[u.status]}</td><td>${u.nextCheck ? date(u.nextCheck) : '—'}</td><td class="r num">${u.log.filter((e) => e.kind === 'repair').length}</td><td>${esc(u.location || '')}</td></tr>`)
+    .join('');
+  return `<section><h2>Modules possédés</h2>
+    <p class="sub">${units.length} modules · ${eur(value)} à neuf · ${repair} en réparation · ${due} contrôle${due > 1 ? 's' : ''} à prévoir (opportunités d'entretien et d'extension)</p>
+    <table class="compact"><thead><tr><th>Module</th><th>N° de série</th><th>Mise en service</th><th>Statut</th><th>Prochain contrôle</th><th class="r">Réparations</th><th>Emplacement</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+}
+
 async function openUser(id: number, refresh: () => void) {
   const { el, close } = drawer();
   el.innerHTML = '<div class="muted">Chargement…</div>';
-  const r = await api<{ user: UserRow; parks: ParkRow[]; events: EventRow[] }>('GET', `/admin/users/${id}`);
+  const r = await api<{ user: UserRow; parks: ParkRow[]; events: EventRow[]; fleet?: FleetUnit[] }>('GET', `/admin/users/${id}`);
   const u = r.user;
   el.innerHTML = `
     <div class="actions" style="justify-content:space-between;align-items:flex-start">
@@ -479,6 +505,7 @@ async function openUser(id: number, refresh: () => void) {
     ${u.blockers.length ? `<section><h2>Points d'attention</h2><ul class="blockers">${u.blockers.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></section>` : ''}
     <div class="actions" style="margin-top:16px"><button class="btn primary" data-a="fu">${icon('bell', 16)} Relancer</button><a class="btn" href="mailto:${esc(u.email)}">${icon('mail', 16)} ${esc(u.email)}</a>${u.phone ? `<a class="btn" href="tel:${esc(u.phone)}">${icon('phone', 16)} ${esc(u.phone)}</a>` : ''}</div>
     <section><h2>Projets</h2><div data-parks></div></section>
+    ${fleetSection(r.fleet ?? [])}
     <section><h2>Fiche</h2>
       <div class="fields">
         <label class="field">Nom<input data-k="name" value="${esc(u.name)}"></label>

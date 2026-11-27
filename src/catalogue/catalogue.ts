@@ -4,7 +4,7 @@ import REFS from '../catalog/references.json';
 import { CATEGORY_LABELS, MODULES } from '../catalog/modules';
 import type { Category, ModuleSpec } from '../core/types';
 import { buildModel } from '../models/builders';
-import { hasRealModel, loadRealModels, realModel } from '../models/glb';
+import { hasRealModel, realModel } from '../models/glb';
 import { isHandmade } from '../models/handmade';
 
 /*
@@ -213,11 +213,5 @@ list.addEventListener(
 );
 
 draw();
-// modèles reconstruits (GLB) d'abord s'il y en a, puis rendus 3D
-void loadRealModels(
-  (id) => MODULES.find((m) => m.id === id) ?? null,
-  () => undefined,
-).finally(() => {
-  draw(); // étiquettes « 3D reconstruite » une fois les modèles chargés
-  renderShots(() => document.body.classList.add('ready'));
-});
+// modèles faits main et procéduraux (les reconstructions automatiques ne sont plus utilisées)
+renderShots(() => document.body.classList.add('ready'));

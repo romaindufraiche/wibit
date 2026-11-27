@@ -2121,3 +2121,251 @@ body.flag-mode .viewport canvas {
 .cat-sheet:hover {
   background: var(--sky);
 }
+
+/* ------------------------------------------------ mes modules (bibliothèque, passeports) */
+.fleet-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.fleet-kpis button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+.fleet-kpis button.on {
+  border-color: var(--navy);
+  background: var(--sky);
+}
+.fleet-kpis b {
+  font: 800 18px Karla, sans-serif;
+  color: var(--navy);
+}
+.fleet-kpis b.warn,
+.pp-figs b.warn {
+  color: #d97706;
+}
+.fleet-kpis span {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.2;
+}
+.fleet-group {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin-bottom: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+.fg-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #f4f7fa;
+}
+.fg-head img,
+.fg-noimg {
+  width: 44px;
+  height: 31px;
+  object-fit: contain;
+  flex: none;
+}
+.fg-head b {
+  flex: 1;
+  color: var(--navy);
+  font-size: 13.5px;
+}
+.fg-head span {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.unit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  background: #fff;
+}
+.unit-row:hover {
+  background: var(--sky);
+}
+.unit-row .grow {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.unit-row b {
+  font-size: 13px;
+}
+.unit-row small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.unit-row .st-label {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.unit-row .due {
+  color: #d97706;
+}
+.dot.st-service {
+  background: #16a34a;
+}
+.dot.st-repair {
+  background: #d97706;
+}
+.dot.st-stored {
+  background: #2f6fc2;
+}
+.dot.st-retired {
+  background: #94a3b8;
+}
+.unit-row .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+.fleet-add {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: #fff;
+}
+.fleet-add summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--navy);
+}
+.fleet-add .fields {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 8px;
+}
+.propose-btn {
+  width: 100%;
+  justify-content: center;
+  margin-top: 8px;
+}
+.proposals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--lime);
+  border-radius: 6px;
+  background: #fff;
+}
+.proposal > b {
+  color: var(--navy);
+}
+.proposal .muted {
+  font-size: 12.5px;
+}
+.pr-figs {
+  display: flex;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.pr-figs b {
+  color: var(--ink);
+}
+.dialog-passport {
+  width: min(680px, 96vw);
+}
+.passport-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.passport-head img {
+  width: 120px;
+  height: 84px;
+  object-fit: contain;
+  background: #f4f7fa;
+  border-radius: 6px;
+}
+.pp-figs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.pp-figs div {
+  padding: 8px;
+  border-radius: 6px;
+  background: #f4f7fa;
+  text-align: center;
+}
+.pp-figs b {
+  display: block;
+  font: 800 16px Karla, sans-serif;
+  color: var(--navy);
+}
+.pp-figs span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.pp-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 180px;
+  overflow: auto;
+  font-size: 13px;
+}
+.pp-log li {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pp-log time {
+  display: inline-block;
+  min-width: 96px;
+  color: var(--muted);
+}
+.pp-add {
+  display: grid;
+  grid-template-columns: 130px 140px 1fr 90px auto;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pp-add input,
+.pp-add select {
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+}
+.dlg-foot .spacer {
+  flex: 1;
+}
+@media (max-width: 640px) {
+  .pp-add,
+  .pp-figs {
+    grid-template-columns: 1fr 1fr;
+  }
+}

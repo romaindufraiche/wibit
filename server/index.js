@@ -45,6 +45,8 @@ const EVENT_TYPES = new Set([
   'assistant',
   'start_mode',
   'recent_open',
+  'fleet_update',
+  'fleet_propose',
 ]);
 const PARK_STATUSES = new Set(['draft', 'quote_requested', 'quote_sent', 'won', 'lost']);
 
@@ -131,6 +133,30 @@ function rateOk(req) {
   rate.set(ip, r);
   if (rate.size > 5000) rate.delete(rate.keys().next().value);
   return r.nMin <= 20 && r.nDay <= 200;
+}
+/** Passeport d'un module possédé : champs bornés, historique limité. */
+const UNIT_STATUS = new Set(['service', 'repair', 'stored', 'retired']);
+const LOG_KINDS = new Set(['commissioning', 'inspection', 'repair', 'cleaning', 'storage', 'other']);
+const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v) : null);
+function cleanUnit(u) {
+  if (!u || typeof u !== 'object' || !/^[a-z0-9-]{1,40}$/.test(String(u.type ?? ''))) return null;
+  const s = (v, n) => String(v ?? '').trim().slice(0, n);
+  return {
+    id: /^[a-z0-9]{6,24}$/.test(String(u.id ?? '')) ? u.id : Math.random().toString(36).slice(2, 12),
+    type: u.type,
+    serial: s(u.serial, 60),
+    commissioned: day(u.commissioned),
+    status: UNIT_STATUS.has(u.status) ? u.status : 'service',
+    location: s(u.location, 120),
+    nextCheck: day(u.nextCheck),
+    notes: s(u.notes, 2000),
+    log: (Array.isArray(u.log) ? u.log : []).slice(0, 200).map((e) => ({
+      date: day(e?.date) ?? new Date().toISOString().slice(0, 10),
+      kind: LOG_KINDS.has(e?.kind) ? e.kind : 'other',
+      text: s(e?.text, 500),
+      cost: Number.isFinite(Number(e?.cost)) && Number(e.cost) > 0 ? Math.round(Number(e.cost)) : 0,
+    })),
+  };
 }
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 
@@ -220,6 +246,18 @@ async function api(store, req, res, path) {
     return send(res, 200, { ok: true, stored: rows.length });
   }
 
+  // ---------------------------------------------------------- bibliothèque de modules (passeports)
+  if (path === '/api/fleet') {
+    if (req.method === 'GET') return send(res, 200, { units: (await store.getSetting(`fleet:${uid}`)) ?? [] });
+    if (req.method === 'PUT') {
+      const { units } = await readBody(req);
+      if (!Array.isArray(units)) return send(res, 400, { error: 'Liste de modules attendue.' });
+      const clean = units.slice(0, 600).map(cleanUnit).filter(Boolean);
+      await store.setSetting(`fleet:${uid}`, clean);
+      return send(res, 200, { units: clean });
+    }
+  }
+
   // ---------------------------------------------------------- parcs du client
   if (req.method === 'GET' && path === '/api/parks') return send(res, 200, { parks: await store.listParks(uid) });
   if (req.method === 'POST' && path === '/api/parks') {
@@ -286,7 +324,7 @@ async function api(store, req, res, path) {
       const ins = userInsights([{ ...target, pass: undefined }], parks, events)[0];
       const { pass, ...safe } = target;
       void pass;
-      return send(res, 200, { user: { ...safe, ...ins }, parks, events: events.slice(-300).reverse() });
+      return send(res, 200, { user: { ...safe, ...ins }, parks, events: events.slice(-300).reverse(), fleet: (await store.getSetting(`fleet:${tid}`)) ?? [] });
     }
     if (req.method === 'PATCH') {
       const body = await readBody(req);

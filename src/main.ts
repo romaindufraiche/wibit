@@ -16,13 +16,12 @@ import { PlayMode } from './scene/play';
 import { LOGO, icon } from './ui/icons';
 import { exportAnchors, printAnchorPlan } from './io/anchorplan';
 import { eur } from './io/export';
-import { seasonFlyout } from './ui/season';
+import { fleetFlyout } from './ui/fleet';
 import { account, openAuthDialog, parksFlyout, type ProjectStats } from './ui/account';
 import { initTracking, track } from './io/track';
 import { initAssistant } from './assistant/chat';
 import { DECOR, defaultPoolDecor } from './scene/decor';
 import { isOffshore, moveParkToStart, snapToShore } from './editor/flag';
-import { loadRealModels } from './models/glb';
 import { loadRecent, modeOf, pushRecent as pushRecentPark, thumbnail } from './io/recent';
 import { applyOverrides } from './catalog/modules';
 import { esc, h, initCatalog, renderHotbar, renderHud, renderInspector, siteFlyout, thumbs } from './ui/panels';
@@ -393,7 +392,7 @@ renderThumbnails(MODULES, (id, url) => {
 type Tool = 'select' | 'pen' | 'shore' | 'flag';
 let tool: Tool = 'select';
 let flyout: string | null = null;
-let parksTab: 'projects' | 'season' = 'projects';
+let parksTab: 'projects' | 'fleet' = 'projects';
 
 let shoreBar: HTMLElement | null = null;
 function setTool(t: Tool) {
@@ -484,13 +483,13 @@ function openFlyout(name: string) {
     el.appendChild(deco);
     }
   }
-  if (name === 'parks' || name === 'season') {
-    // « Mes parcs » : projets enregistrés et saison prochaine (stock, agrandissement) réunis
-    if (name === 'season') parksTab = 'season';
+  if (name === 'parks' || name === 'season' || name === 'fleet') {
+    // « Mes parcs » : projets enregistrés et bibliothèque des modules possédés (passeports, propositions)
+    if (name === 'season' || name === 'fleet') parksTab = 'fleet';
     flyout = 'parks';
     const draw = () => {
       el.innerHTML = '';
-      const tabs = h(`<div class="flyout-tabs"><button data-t="projects" class="${parksTab === 'projects' ? 'on' : ''}">Mes projets</button><button data-t="season" class="${parksTab === 'season' ? 'on' : ''}">Saison prochaine</button></div>`);
+      const tabs = h(`<div class="flyout-tabs"><button data-t="projects" class="${parksTab === 'projects' ? 'on' : ''}">Mes projets</button><button data-t="fleet" class="${parksTab === 'fleet' ? 'on' : ''}">Mes modules</button></div>`);
       tabs.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => {
         b.onclick = () => {
           parksTab = b.dataset.t as typeof parksTab;
@@ -518,12 +517,13 @@ function openFlyout(name: string) {
         refreshUserBtn();
       } else {
         el.appendChild(
-          seasonFlyout(
+          fleetFlyout(
             {
               store,
               params: () => genParams,
               toast,
               frame: () => viewport.frameAll(),
+              login: () => openAuthDialog(afterLogin),
               apply: (mods, newName) => {
                 const before = new Set(store.project.modules.map((m) => m.uid));
                 const withUids = mods.map((m) => (m.uid && before.has(m.uid) ? m : { ...m, uid: store.newUid() }));
@@ -645,7 +645,7 @@ function refreshRail() {
     ['grid', 'Catalogue', 'C', () => (closeFlyout(), catalog.toggle()), catalog.isOpen()],
     ['layout', store.project.site.kind === 'pool' ? 'Modèles de piscine' : 'Modèles de parcs', '', () => openFlyout('templates'), flyout === 'templates'],
     ['waves', store.project.site.kind === 'pool' ? 'Bassin & public' : "Plan d'eau, public & GPS", '', () => openFlyout('site'), flyout === 'site'],
-    ['cloud', 'Mes parcs & saison prochaine', '', () => openFlyout('parks'), flyout === 'parks'],
+    ['cloud', 'Mes parcs & mes modules', '', () => openFlyout('parks'), flyout === 'parks'],
     null,
     ['cube', 'Vue 3D', '', () => viewport.frameAll(false), false],
     ['top', 'Vue de dessus', '', () => viewport.frameAll(true), false],
@@ -1128,11 +1128,6 @@ fetch('/api/catalog')
   })
   .catch(() => {});
 
-// modèles 3D réalistes générés depuis les rendus officiels (s'il y en a)
-void loadRealModels(
-  (id) => MODULES.find((m) => m.id === id) ?? null,
-  () => viewport.rebuildModules(),
-);
 
 refreshUI();
 (async () => {
