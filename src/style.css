@@ -2380,3 +2380,11 @@ body.flag-mode .viewport canvas {
 .pp-wear-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13.5px}
 .pp-wear-head .warn{color:#c2410c;font-weight:600}
 .pp-wear small{display:block;font-size:12px;line-height:1.45}
+
+/* invitation à sauvegarder le projet (après 5 min sans compte) */
+.save-nudge{position:fixed;left:84px;bottom:96px;z-index:60;display:flex;align-items:center;gap:14px;max-width:520px;padding:14px 16px;border-radius:14px;box-shadow:0 12px 32px rgba(0,40,80,.22);animation:nudge-in .35s ease-out}
+.save-nudge .sn-ico{flex:none;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:#003865;color:#d4e000}
+.save-nudge .sn-text{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.4}
+.save-nudge .sn-text b{font-size:14.5px;color:#003865}
+.save-nudge .sn-actions{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none}
+@keyframes nudge-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}

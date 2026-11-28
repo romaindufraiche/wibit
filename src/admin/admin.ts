@@ -106,6 +106,7 @@ const STATUS_LABELS: Record<ParkStatus, string> = {
 };
 const EVENT_LABELS: Record<string, string> = {
   session: 'Connexion',
+  account_prompt: 'Invitation à créer un compte',
   generate: 'Parc généré',
   template: 'Modèle de parc chargé',
   pen: 'Parcours dessiné au stylo',

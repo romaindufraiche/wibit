@@ -703,6 +703,65 @@ const playBtn = h(`<button class="btn-play" data-action="play" title="Mode Play 
 $('.gen-group').prepend(playBtn);
 $('[data-action=gen-settings]').innerHTML = icon('settings', 18);
 
+// ------------------------------------------------ compte : sauvegarde et exports
+
+/**
+ * Invite à créer un compte (gratuit) : pour sauvegarder le projet, ou avant un export. Une fois le compte
+ * créé ou la connexion faite, le projet affiché est enregistré dans le compte, puis l'action demandée reprend.
+ */
+function askAccount(why: 'save' | 'export' | 'nudge', then?: () => void) {
+  track('account_prompt', { why });
+  openAuthDialog(
+    async () => {
+      refreshUserBtn();
+      if (store.project.modules.length) {
+        try {
+          await account.save(store.project, false, projectStats());
+          toast(`Compte prêt : « ${store.project.name} » est sauvegardé`);
+        } catch {
+          toast(`Connecté : ${account.user!.email}`);
+        }
+      } else toast(`Connecté : ${account.user!.email}`);
+      then?.();
+    },
+    {
+      mode: 'register',
+      title: why === 'export' ? 'Créez votre compte pour exporter' : 'Sauvegardez votre projet',
+      reason:
+        why === 'export'
+          ? 'Créez votre compte gratuit pour exporter votre projet (devis PDF, liste, plan d’ancrage, lien de partage). Votre parc y est sauvegardé au passage.'
+          : 'Créez votre compte gratuit pour sauvegarder ce parc, le retrouver sur tous vos appareils et recevoir votre devis.',
+    },
+  );
+}
+
+/** Après 5 minutes d'utilisation active sans compte, un message propose de sauvegarder le projet (une fois par visite). */
+{
+  const NUDGE_KEY = 'parkcraft:nudged';
+  let activeMs = 0;
+  let lastInput = Date.now();
+  for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => (lastInput = Date.now()), { passive: true });
+  const timer = window.setInterval(() => {
+    if (document.visibilityState === 'visible' && Date.now() - lastInput < 60_000) activeMs += 15_000;
+    if (activeMs < 5 * 60_000) return;
+    clearInterval(timer);
+    if (account.loggedIn || sessionStorage.getItem(NUDGE_KEY) || !store.project.modules.length) return;
+    sessionStorage.setItem(NUDGE_KEY, '1');
+    track('account_prompt', { why: 'nudge_shown' });
+    const card = h(`<div class="save-nudge glass" role="dialog" aria-label="Sauvegarder votre projet">
+      <div class="sn-ico">${icon('cloud', 22)}</div>
+      <div class="sn-text"><b>Sauvegardez votre projet</b><span>Créez un compte gratuit pour retrouver « ${esc(store.project.name)} » sur tous vos appareils et recevoir votre devis.</span></div>
+      <div class="sn-actions"><button class="btn primary" data-a="ok">Créer mon compte</button><button class="link-btn" data-a="later">Plus tard</button></div>
+    </div>`);
+    card.querySelector<HTMLElement>('[data-a=ok]')!.onclick = () => {
+      card.remove();
+      askAccount('nudge');
+    };
+    card.querySelector<HTMLElement>('[data-a=later]')!.onclick = () => card.remove();
+    document.body.appendChild(card);
+  }, 15_000);
+}
+
 const exportMenu = $('#export-menu');
 exportMenu.innerHTML = [
   ['report', 'file', 'Devis PDF'],
@@ -972,8 +1031,7 @@ const actions: Record<string, (btn: HTMLElement) => void> = {
       }
       return;
     }
-    downloadJSON(store.project);
-    toast('Projet téléchargé (.json) — connectez-vous pour l’enregistrer en ligne');
+    askAccount('save');
   },
   account: () => (account.loggedIn ? openFlyout('parks') : openAuthDialog(afterLogin)),
   'export-menu': (btn) => {
@@ -1012,12 +1070,19 @@ const actions: Record<string, (btn: HTMLElement) => void> = {
   play: startPlay,
   'gen-settings': openGeneratorDialog,
 };
+/** Exports réservés aux comptes : le visiteur crée son compte (le projet y est sauvegardé), puis l'export part. */
+const EXPORT_ACTIONS = new Set(['report', 'csv', 'png', 'json', 'share', 'anchors-gpx', 'anchors-kml', 'anchors-csv', 'anchors-print']);
 document.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
   if (btn && actions[btn.dataset.action!]) {
     e.stopPropagation();
-    if (btn.dataset.action !== 'export-menu') exportMenu.hidden = true;
-    actions[btn.dataset.action!](btn);
+    const a = btn.dataset.action!;
+    if (a !== 'export-menu') exportMenu.hidden = true;
+    if (EXPORT_ACTIONS.has(a) && !account.loggedIn) {
+      askAccount('export', () => actions[a](btn));
+      return;
+    }
+    actions[a](btn);
     return;
   }
   exportMenu.hidden = true;

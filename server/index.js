@@ -47,6 +47,7 @@ const EVENT_TYPES = new Set([
   'recent_open',
   'fleet_update',
   'fleet_propose',
+  'account_prompt',
 ]);
 const PARK_STATUSES = new Set(['draft', 'quote_requested', 'quote_sent', 'won', 'lost']);
 

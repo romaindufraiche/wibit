@@ -138,15 +138,15 @@ export const account = {
  * Fenêtre de connexion / création de compte. En mode « accueil » (à l'ouverture de l'outil),
  * elle propose aussi de continuer sans compte.
  */
-export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; onSkip?: () => void; onCancel?: () => void; reason?: string } = {}) {
+export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; onSkip?: () => void; onCancel?: () => void; reason?: string; title?: string; mode?: 'login' | 'register' } = {}) {
   const dlg = document.getElementById('auth-dialog') as HTMLDialogElement;
-  let mode: 'login' | 'register' = 'login';
+  let mode: 'login' | 'register' = opts.mode ?? 'login';
   const draw = (err = '') => {
     dlg.innerHTML = `
       <div class="auth">
         <aside class="auth-side">
           <div class="auth-logo">${LOGO}</div>
-          <h2>${opts.welcome ? 'Bienvenue' : mode === 'login' ? 'Connexion' : 'Créer un compte'}</h2>
+          <h2>${esc(opts.title ?? (opts.welcome ? 'Bienvenue' : mode === 'login' ? 'Connexion' : 'Créer un compte'))}</h2>
           <p>${esc(opts.reason ?? 'Concevez votre parc aquatique en 3D, obtenez un devis et retrouvez vos projets sur tous vos appareils.')}</p>
           <ul>
             <li>${icon('check', 16)} Projets enregistrés en ligne</li>
