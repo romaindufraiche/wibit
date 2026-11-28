@@ -1,6 +1,14 @@
 import { MODULES } from '../catalog/modules';
 import {
+  DEFAULT_USAGE,
+  HORIZON_LABELS,
+  INTENSITY_LABELS,
   LOG_LABELS,
+  horizonOf,
+  lifeHours,
+  nextSeason,
+  wearOf,
+  type Intensity,
   STATUS_LABELS,
   ageYears,
   checkDue,
@@ -42,7 +50,7 @@ export interface FleetHost {
 
 let units: Unit[] = [];
 let loadedFor: number | null = null;
-let filter: 'all' | 'service' | 'repair' | 'due' = 'all';
+let filter: 'all' | 'service' | 'repair' | 'due' | 'replace' = 'all';
 let extraBudget = 20000;
 let proposals: Proposal[] = [];
 let saveTimer = 0;
@@ -65,6 +73,10 @@ const countOf = (mods: Placed[]) => {
   return c;
 };
 const fmtDate = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+const pct = (w: number) => `${Math.min(100, Math.round(w * 100))} %`;
+/** À remplacer avant la prochaine saison ou la suivante. */
+const toReplace = (u: Unit) => u.status !== 'retired' && ['now', 'next'].includes(horizonOf(wearOf(u)));
+const wearBar = (w: number) => `<span class="wear-bar" title="Usure estimée ${pct(w)}"><i class="${w >= 0.85 ? 'hi' : w >= 0.6 ? 'mid' : ''}" style="width:${Math.min(100, Math.round(w * 100))}%"></i></span>`;
 const capOf = (mods: Placed[]) => mods.reduce((a, m) => a + (safeSpec(m.type)?.role === 'watch' ? 0 : safeSpec(m.type)?.cap ?? 0), 0);
 
 function save(host: FleetHost) {
@@ -105,7 +117,8 @@ export function fleetFlyout(host: FleetHost, rerender: () => void): HTMLElement 
   const active = units.filter((u) => u.status !== 'retired');
   const due = units.filter(checkDue).length;
   const repair = units.filter((u) => u.status === 'repair').length;
-  const shown = units.filter((u) => (filter === 'all' ? true : filter === 'due' ? checkDue(u) : u.status === filter));
+  const replace = units.filter(toReplace).length;
+  const shown = units.filter((u) => (filter === 'all' ? true : filter === 'due' ? checkDue(u) : filter === 'replace' ? toReplace(u) : u.status === filter));
   const el = h(`<div class="fleet">
     <h3>Mes modules <span class="muted-inline">${active.length} module${active.length > 1 ? 's' : ''} · ${eur(fleetValue(units))}</span></h3>
     <div class="fleet-kpis">
@@ -113,6 +126,7 @@ export function fleetFlyout(host: FleetHost, rerender: () => void): HTMLElement 
       <button data-f="service" class="${filter === 'service' ? 'on' : ''}"><b>${units.filter((u) => u.status === 'service').length}</b><span>En service</span></button>
       <button data-f="repair" class="${filter === 'repair' ? 'on' : ''}"><b class="${repair ? 'warn' : ''}">${repair}</b><span>En réparation</span></button>
       <button data-f="due" class="${filter === 'due' ? 'on' : ''}"><b class="${due ? 'warn' : ''}">${due}</b><span>Contrôle à prévoir</span></button>
+      <button data-f="replace" class="${filter === 'replace' ? 'on' : ''}" title="Usure : à remplacer avant la saison ${nextSeason()} ou ${nextSeason() + 1}"><b class="${replace ? 'warn' : ''}">${replace}</b><span>À remplacer</span></button>
     </div>
     <div class="fleet-list"></div>
     <details class="fleet-add" ${units.length ? '' : 'open'}><summary>${icon('plus', 15)} Ajouter des modules</summary>
@@ -156,7 +170,9 @@ export function fleetFlyout(host: FleetHost, rerender: () => void): HTMLElement 
     const g = h(`<div class="fleet-group"><div class="fg-head">${thumbs.get(type) ? `<img alt="" src="${thumbs.get(type)}">` : '<span class="fg-noimg"></span>'}<b>${esc(s?.name ?? type)}</b><span>× ${us.length}</span></div></div>`);
     us.forEach((u, i) => {
       const age = ageYears(u);
-      const row = h(`<button class="unit-row"><span class="dot st-${u.status}"></span><span class="grow"><b>${esc(u.serial || `N° ${i + 1}`)}</b><small>${u.commissioned ? `Mis en service le ${fmtDate(u.commissioned)}${age !== null ? ` · ${String(age).replace('.', ',')} an${age >= 2 ? 's' : ''}` : ''}` : 'Date de mise en service à renseigner'}</small></span>${checkDue(u) ? `<span class="due" title="Contrôle à prévoir">${icon('alert', 14)}</span>` : ''}<span class="st-label">${STATUS_LABELS[u.status]}</span></button>`);
+      const w = wearOf(u);
+      const wearTxt = u.status === 'retired' ? '' : ` · usure ${pct(w.wear)}${w.replaceYear ? ` · à remplacer pour ${w.replaceYear}` : ''}`;
+      const row = h(`<button class="unit-row"><span class="dot st-${u.status}"></span><span class="grow"><b>${esc(u.serial || `N° ${i + 1}`)}</b><small>${u.commissioned ? `Mis en service le ${fmtDate(u.commissioned)}${age !== null ? ` · ${String(age).replace('.', ',')} an${age >= 2 ? 's' : ''}` : ''}` : 'Date de mise en service à renseigner'}${wearTxt}</small>${u.status === 'retired' ? '' : wearBar(w.wear)}</span>${checkDue(u) ? `<span class="due" title="Contrôle à prévoir">${icon('alert', 14)}</span>` : ''}${toReplace(u) ? `<span class="due" title="${HORIZON_LABELS[horizonOf(w)]}">${icon('rotr', 14)}</span>` : ''}<span class="st-label">${STATUS_LABELS[u.status]}</span></button>`);
       row.onclick = () => openPassport(host, u.id, rerender);
       g.appendChild(row);
     });
@@ -312,6 +328,9 @@ function openPassport(host: FleetHost, id: string, rerender: () => void) {
   const age = ageYears(u);
   const repairs = u.log.filter((e) => e.kind === 'repair');
   const spent = u.log.reduce((a, e) => a + e.cost, 0);
+  const usage = u.usage ?? DEFAULT_USAGE;
+  const w = wearOf(u);
+  const hz = horizonOf(w);
   dlg.innerHTML = `
     <div class="dlg-head passport-head">
       ${thumbs.get(u.type) ? `<img alt="" src="${thumbs.get(u.type)}">` : ''}
@@ -323,6 +342,17 @@ function openPassport(host: FleetHost, id: string, rerender: () => void) {
         <div><b>${repairs.length}</b><span>réparation${repairs.length > 1 ? 's' : ''}</span></div>
         <div><b>${eur(spent)}</b><span>d'entretien</span></div>
         <div><b class="${checkDue(u) ? 'warn' : ''}">${fmtDate(u.nextCheck)}</b><span>prochain contrôle</span></div>
+      </div>
+      <div class="pp-wear">
+        <div class="pp-wear-head"><b>${w.wear >= 1 ? 'Fin de vie atteinte' : `Usure estimée ${pct(w.wear)}`}</b><span class="${hz === 'now' || hz === 'next' ? 'warn' : 'muted'}">${u.status === 'retired' ? 'Module réformé' : w.replaceYear ? `Module neuf à prévoir pour la saison ${w.replaceYear} (${HORIZON_LABELS[hz].toLowerCase()})` : 'Renseignez la mise en service'}</span></div>
+        ${wearBar(w.wear)}
+        <small class="muted">${w.hours.toLocaleString('fr-FR')} h d'exploitation ${w.measured ? 'relevées' : 'estimées'} sur ${lifeHours(u.type).toLocaleString('fr-FR')} h de durée de vie de référence · ${w.perSeason.toLocaleString('fr-FR')} h par saison${repairs.length ? ` · chaque réparation compte pour 4 %` : ''}</small>
+        <div class="fields" style="grid-template-columns:1fr 1fr 1.4fr;margin-top:10px">
+          <label class="field">Jours d'ouverture / saison<input type="number" min="0" max="366" data-u="days" value="${usage.days}"></label>
+          <label class="field">Heures / jour<input type="number" min="0" max="24" step="0.5" data-u="hours" value="${usage.hours}"></label>
+          <label class="field">Fréquentation<select data-u="intensity">${(Object.keys(INTENSITY_LABELS) as Intensity[]).map((k) => `<option value="${k}" ${k === usage.intensity ? 'selected' : ''}>${INTENSITY_LABELS[k]}</option>`).join('')}</select></label>
+        </div>
+        <small class="muted">En fin de saison, ajoutez une ligne « Saison d'exploitation » avec les heures réelles : l'estimation s'appuie alors sur les relevés.</small>
       </div>
       <div class="fields" style="grid-template-columns:1fr 1fr">
         <label class="field">N° de série<input data-k="serial" value="${esc(u.serial)}" placeholder="Sur l'étiquette du module"></label>
@@ -336,13 +366,14 @@ function openPassport(host: FleetHost, id: string, rerender: () => void) {
       <ul class="pp-log">${
         [...u.log]
           .sort((a, b) => b.date.localeCompare(a.date))
-          .map((e) => `<li><time>${fmtDate(e.date)}</time><b>${LOG_LABELS[e.kind]}</b>${e.text ? ` · ${esc(e.text)}` : ''}${e.cost ? ` <span class="muted">· ${eur(e.cost)}</span>` : ''}</li>`)
+          .map((e) => `<li><time>${fmtDate(e.date)}</time><b>${LOG_LABELS[e.kind]}</b>${e.hours ? ` · ${e.hours} h` : ''}${e.text ? ` · ${esc(e.text)}` : ''}${e.cost ? ` <span class="muted">· ${eur(e.cost)}</span>` : ''}</li>`)
           .join('') || '<li class="muted">Aucune intervention enregistrée.</li>'
       }</ul>
       <div class="pp-add">
         <input type="date" data-l="date" value="${today()}">
         <select data-l="kind">${(Object.keys(LOG_LABELS) as LogKind[]).filter((k) => k !== 'commissioning').map((k) => `<option value="${k}">${LOG_LABELS[k]}</option>`).join('')}</select>
         <input data-l="text" placeholder="Ex. couture reprise côté plot bleu">
+        <input type="number" min="0" step="10" data-l="hours" placeholder="Heures" title="Heures d'utilisation de la saison">
         <input type="number" min="0" step="10" data-l="cost" placeholder="Coût €">
         <button class="btn" data-a="log">Ajouter</button>
       </div>
@@ -357,7 +388,19 @@ function openPassport(host: FleetHost, id: string, rerender: () => void) {
     u.nextCheck = val('nextCheck') || null;
     u.location = val('location').trim();
     u.notes = val('notes').trim();
+    const uv = (k: string) => q<HTMLInputElement>(`[data-u=${k}]`).value;
+    u.usage = { days: Math.max(0, Math.min(366, Number(uv('days')) || 0)), hours: Math.max(0, Math.min(24, Number(uv('hours')) || 0)), intensity: uv('intensity') as Intensity };
   };
+  const kindSel = q<HTMLSelectElement>('[data-l=kind]');
+  kindSel.onchange = () => (q<HTMLInputElement>('[data-l=hours]').hidden = kindSel.value !== 'season');
+  dlg.querySelectorAll<HTMLInputElement>('[data-u]').forEach((x) => {
+    x.onchange = () => {
+      collect();
+      save(host);
+      openPassport(host, id, rerender);
+      rerender();
+    };
+  });
   q('[data-a=cancel]').onclick = () => dlg.close();
   q('[data-a=save]').onclick = () => {
     collect();
@@ -369,7 +412,9 @@ function openPassport(host: FleetHost, id: string, rerender: () => void) {
     collect();
     const l = (k: string) => q<HTMLInputElement>(`[data-l=${k}]`).value;
     const kind = l('kind') as LogKind;
-    u.log.push({ date: l('date') || today(), kind, text: l('text').trim(), cost: Math.max(0, Math.round(Number(l('cost')) || 0)) });
+    const hrs = Math.max(0, Math.round(Number(l('hours')) || 0));
+    if (kind === 'season' && !hrs) return host.toast("Indiquez les heures d'utilisation de la saison.");
+    u.log.push({ date: l('date') || today(), kind, text: l('text').trim(), cost: Math.max(0, Math.round(Number(l('cost')) || 0)), ...(kind === 'season' ? { hours: hrs } : {}) });
     // après un contrôle, le suivant est dans un an ; une réparation met le module en réparation s'il était en service
     if (kind === 'inspection') {
       const d = new Date(`${l('date') || today()}T12:00:00Z`);
@@ -404,6 +449,7 @@ function printPassport(u: Unit) {
       ['Statut', STATUS_LABELS[u.status]],
       ['Mise en service', fmtDate(u.commissioned)],
       ['Prochain contrôle', fmtDate(u.nextCheck)],
+      ['Usure estimée', `${pct(wearOf(u).wear)} · ${wearOf(u).hours} h d'exploitation${wearOf(u).replaceYear ? ` · module neuf à prévoir pour ${wearOf(u).replaceYear}` : ''}`],
       ['Emplacement', u.location || '—'],
       ['Dimensions', s ? `${s.L} × ${s.W} × ${s.H} m · profondeur mini ${s.depth} m` : '—'],
       ['Notes', u.notes || '—'],
@@ -420,9 +466,9 @@ function printPassport(u: Unit) {
 }
 
 function exportCsv() {
-  const rows = [['Module', 'N° de série', 'Statut', 'Mise en service', 'Prochain contrôle', 'Emplacement', 'Interventions', 'Coût entretien (€)', 'Notes']];
+  const rows = [['Module', 'N° de série', 'Statut', 'Mise en service', 'Prochain contrôle', 'Emplacement', 'Interventions', 'Coût entretien (€)', 'Heures', 'Usure (%)', 'Remplacement (saison)', 'Notes']];
   for (const u of units)
-    rows.push([safeSpec(u.type)?.name ?? u.type, u.serial, STATUS_LABELS[u.status], u.commissioned ?? '', u.nextCheck ?? '', u.location, String(u.log.length), String(u.log.reduce((a, e) => a + e.cost, 0)), u.notes]);
+    rows.push([safeSpec(u.type)?.name ?? u.type, u.serial, STATUS_LABELS[u.status], u.commissioned ?? '', u.nextCheck ?? '', u.location, String(u.log.length), String(u.log.reduce((a, e) => a + e.cost, 0)), String(wearOf(u).hours), String(Math.round(wearOf(u).wear * 100)), String(wearOf(u).replaceYear ?? ''), u.notes]);
   const csv = '﻿' + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));

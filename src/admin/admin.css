@@ -681,3 +681,13 @@ table.compact .c-owner,
 table.compact .c-cap {
   display: none;
 }
+
+/* parc installé */
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.card-head h2{margin:0}
+.warn{color:#c2410c;font-weight:600}
+tfoot th{border-top:2px solid #cbd5e1;background:#f8fafc}
+.wear-bar{display:block;height:5px;border-radius:3px;background:#e2e8f0;margin-top:4px;overflow:hidden}
+.wear-bar i{display:block;height:100%;background:#22a06b;border-radius:3px}
+.wear-bar i.mid{background:#e3a008}
+.wear-bar i.hi{background:#d64545}

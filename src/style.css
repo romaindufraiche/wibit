@@ -2369,3 +2369,14 @@ body.flag-mode .viewport canvas {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* usure des modules */
+.wear-bar{display:block;height:4px;border-radius:3px;background:#e2e8f0;margin-top:5px;overflow:hidden;max-width:220px}
+.wear-bar i{display:block;height:100%;background:#22a06b;border-radius:3px}
+.wear-bar i.mid{background:#e3a008}
+.wear-bar i.hi{background:#d64545}
+.pp-wear{margin:4px 0 14px;padding:12px;border:1px solid var(--line,#e2e8f0);border-radius:10px;background:#f8fafc}
+.pp-wear .wear-bar{max-width:none;height:8px;margin:8px 0 6px}
+.pp-wear-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13.5px}
+.pp-wear-head .warn{color:#c2410c;font-weight:600}
+.pp-wear small{display:block;font-size:12px;line-height:1.45}

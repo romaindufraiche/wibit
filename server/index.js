@@ -136,7 +136,7 @@ function rateOk(req) {
 }
 /** Passeport d'un module possédé : champs bornés, historique limité. */
 const UNIT_STATUS = new Set(['service', 'repair', 'stored', 'retired']);
-const LOG_KINDS = new Set(['commissioning', 'inspection', 'repair', 'cleaning', 'storage', 'other']);
+const LOG_KINDS = new Set(['commissioning', 'season', 'inspection', 'repair', 'cleaning', 'storage', 'other']);
 const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v) : null);
 function cleanUnit(u) {
   if (!u || typeof u !== 'object' || !/^[a-z0-9-]{1,40}$/.test(String(u.type ?? ''))) return null;
@@ -150,13 +150,20 @@ function cleanUnit(u) {
     location: s(u.location, 120),
     nextCheck: day(u.nextCheck),
     notes: s(u.notes, 2000),
+    usage: cleanUsage(u.usage),
     log: (Array.isArray(u.log) ? u.log : []).slice(0, 200).map((e) => ({
       date: day(e?.date) ?? new Date().toISOString().slice(0, 10),
       kind: LOG_KINDS.has(e?.kind) ? e.kind : 'other',
       text: s(e?.text, 500),
       cost: Number.isFinite(Number(e?.cost)) && Number(e.cost) > 0 ? Math.round(Number(e.cost)) : 0,
+      ...(e?.kind === 'season' && Number(e?.hours) > 0 ? { hours: Math.min(5000, Math.round(Number(e.hours))) } : {}),
     })),
   };
+}
+function cleanUsage(x) {
+  if (!x || typeof x !== 'object') return undefined;
+  const n = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v) * 10) / 10)) : d);
+  return { days: n(x.days, 0, 366, 100), hours: n(x.hours, 0, 24, 7), intensity: ['low', 'normal', 'high'].includes(x.intensity) ? x.intensity : 'normal' };
 }
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 
@@ -307,6 +314,17 @@ async function api(store, req, res, path) {
   if (req.method === 'GET' && path === '/api/admin/users') {
     const [users, parks, events] = await Promise.all([store.listUsers(), store.listAllParks(), store.listEvents({ since })]);
     return send(res, 200, { users: userInsights(users, parks, events) });
+  }
+  // parc installé chez tous les clients (passeports) + modules vendus et en devis
+  if (req.method === 'GET' && path === '/api/admin/fleet') {
+    const [users, parks] = await Promise.all([store.listUsers(), store.listAllParks()]);
+    const fleets = [];
+    for (const u of users) {
+      const units = (await store.getSetting(`fleet:${u.id}`)) ?? [];
+      if (units.length) fleets.push({ user: { id: u.id, name: u.name, company: u.company, email: u.email, phone: u.phone }, units });
+    }
+    const sales = parks.filter((p) => p.status !== 'draft').map((p) => ({ id: p.id, user_id: p.user_id, status: p.status, updated_at: p.updated_at, types: p.stats?.types ?? {}, total: p.quote?.total ?? p.stats?.total ?? 0 }));
+    return send(res, 200, { fleets, sales });
   }
   m = path.match(/^\/api\/admin\/users\/(\d+)(\/followup)?$/);
   if (m) {

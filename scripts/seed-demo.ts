@@ -17,6 +17,7 @@ import { DEFAULT_PARAMS, generatePark } from '../src/generator/generator';
 import { computeStats, validate } from '../src/rules/validate';
 import { makeRng } from '../src/generator/rng';
 import type { Project } from '../src/core/types';
+import { newUnit, type Unit } from '../src/core/fleet';
 
 const scrypt = promisify(scryptCb);
 const rng = makeRng(2027);
@@ -42,6 +43,7 @@ async function main() {
   await store.init();
   if (process.argv.includes('--if-empty') && (await store.listUsers()).some((u: { email: string }) => u.email.endsWith('@demo.parkcraft.fr'))) {
     console.log('Comptes de démonstration déjà présents.');
+    await seedFleets(store);
     process.exit(0);
   }
   if (process.argv.includes('--reset')) {
@@ -101,9 +103,48 @@ async function main() {
     created++;
     console.log(`${name} (${company}) : ${parkIds.length} projet(s), ${events.length} événements`);
   }
+  await seedFleets(store);
   console.log(`\n${created} comptes de démonstration créés (mot de passe : demo-demo-demo).`);
   await new Promise((r) => setTimeout(r, 300));
   process.exit(0);
+}
+
+/**
+ * Parc installé de démonstration : les deux tiers des comptes démo possèdent déjà des modules,
+ * mis en service entre 2019 et 2026, avec saisons relevées, contrôles et réparations.
+ * Ne touche pas aux comptes qui ont déjà une bibliothèque.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function seedFleets(store: any) {
+  const frng = makeRng(77);
+  const users = (await store.listUsers()).filter((u: { email: string }) => u.email.endsWith('@demo.parkcraft.fr'));
+  let n = 0;
+  for (const [i, u] of users.entries()) {
+    if (i % 3 === 2 || (await store.getSetting(`fleet:${u.id}`))?.length) continue;
+    const site = { length: 260, width: 160, depth: 3.5 };
+    const r = generatePark(site, { ...DEFAULT_PARAMS, audience: frng.pick(['family', 'mixed', 'sport', 'kids'] as const), capacity: frng.int(50, 140), seed: `fleet-${i}` });
+    const year = 2020 + frng.int(0, 5);
+    const days = frng.int(70, 130);
+    const hours = frng.pick([5, 6, 7]);
+    const intensity = frng.pick(['low', 'normal', 'normal', 'high'] as const);
+    const units: Unit[] = r.modules.map((m, k) => {
+      // une partie du parc a été complétée plus tard
+      const y = k % 4 === 3 ? Math.min(2026, year + frng.int(1, 3)) : year;
+      const commissioned = `${y}-0${frng.int(5, 6)}-${String(frng.int(1, 28)).padStart(2, '0')}`;
+      const unit = newUnit(m.type, commissioned, { serial: `WB-${y}-${String(1000 + i * 97 + k).slice(-4)}`, location: u.company.replace(/ \(démo\)$/, ''), usage: { days, hours, intensity } });
+      for (let s = y; s < 2026; s++) {
+        if (i % 2 === 0) unit.log.push({ date: `${s}-09-30`, kind: 'season', text: '', cost: 0, hours: Math.round(days * hours * (0.85 + frng.next() * 0.3)) });
+        if (frng.next() < 0.6) unit.log.push({ date: `${s + 1}-04-1${frng.int(0, 9)}`, kind: 'inspection', text: 'Contrôle avant saison', cost: 0 });
+        if (frng.next() < 0.12) unit.log.push({ date: `${s}-0${frng.int(6, 8)}-1${frng.int(0, 9)}`, kind: 'repair', text: frng.pick(['Couture reprise', 'Valve remplacée', 'Rustine sur la toile', 'Poignée recollée']), cost: frng.int(2, 12) * 50 });
+      }
+      unit.nextCheck = '2027-04-15';
+      if (frng.next() < 0.05) unit.status = 'repair';
+      return unit;
+    });
+    await store.setSetting(`fleet:${u.id}`, units);
+    n++;
+  }
+  if (n) console.log(`Parc installé de démonstration : ${n} client(s).`);
 }
 
 main();
