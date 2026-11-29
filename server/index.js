@@ -406,6 +406,7 @@ async function api(store, req, res, path) {
         const c = {};
         for (const k of ['price', 'cap', 'anchors']) if (Number.isFinite(Number(o[k])) && o[k] !== '' && o[k] !== null) c[k] = Math.max(0, Number(o[k]));
         if (o.disabled) c.disabled = true;
+        if ([90, 180, 270].includes(Number(o.modelRot))) c.modelRot = Number(o.modelRot);
         if (Object.keys(c).length) clean[id] = c;
       }
       await store.setSetting('catalog', clean);

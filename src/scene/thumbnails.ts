@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildModel } from '../models/builders';
+import { realModel } from '../models/glb';
 import type { ModuleSpec } from '../core/types';
 
 /** Génère les vignettes du catalogue (rendu hors écran, par lots pour ne pas bloquer l'interface). */
@@ -21,7 +22,7 @@ export function renderThumbnails(specs: ModuleSpec[], onThumb: (id: string, url:
   const step = () => {
     const batch = queue.splice(0, 6);
     for (const s of batch) {
-      const model = buildModel(s);
+      const model = realModel(s) ?? buildModel(s);
       scene.add(model);
       const box = new THREE.Box3().setFromObject(model);
       const size = box.getSize(new THREE.Vector3());

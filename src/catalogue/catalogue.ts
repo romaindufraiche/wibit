@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import REFS from '../catalog/references.json';
-import { CATEGORY_LABELS, MODULES } from '../catalog/modules';
+import { CATEGORY_LABELS, MODULES, applyOverrides } from '../catalog/modules';
 import type { Category, ModuleSpec } from '../core/types';
 import { buildModel } from '../models/builders';
 import { hasRealModel, loadRealModels, realModel } from '../models/glb';
@@ -213,10 +213,13 @@ list.addEventListener(
 );
 
 // modèles faits main, modèles réalistes (GLB) s'il y en a, puis rendus procéduraux
-void loadRealModels(
-  (id) => MODULES.find((m) => m.id === id) ?? null,
-  () => undefined,
-).finally(() => {
+// réglages de l'administration (orientation des modèles 3D, modules masqués…) avant le premier rendu
+void fetch('/api/catalog')
+  .then((r) => (r.ok ? r.json() : null))
+  .then((r) => r?.overrides && applyOverrides(r.overrides))
+  .catch(() => undefined)
+  .then(() => loadRealModels((id) => MODULES.find((m) => m.id === id) ?? null, () => undefined))
+  .finally(() => {
   draw();
   renderShots(() => document.body.classList.add('ready'));
 });

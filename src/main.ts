@@ -1,6 +1,6 @@
 import { APP_NAME } from './brand';
 import { MODULES, spec } from './catalog/modules';
-import { loadRealModels } from './models/glb';
+import { hasRealModel, loadRealModels } from './models/glb';
 import { attachTo, findSnap, freeSpot } from './core/snap';
 import type { Placed, Project } from './core/types';
 import { Store, emptyProject } from './editor/store';
@@ -30,9 +30,19 @@ import { esc, h, initCatalog, renderHotbar, renderHud, renderInspector, siteFlyo
 const store = new Store();
 const viewport = new Viewport(document.getElementById('viewport')!, store);
 // modèles 3D réalistes (GLB de public/models, générés par IA depuis les rendus officiels puis recalés aux dimensions)
+const onThumb = (id: string, url: string) => {
+  thumbs.set(id, url);
+  catalog.setThumb(id);
+  if (recent.includes(id)) refreshHotbar();
+};
+/** Modèles réalistes prêts ou réorientés : scène et vignettes à jour. */
+function refreshRealModels() {
+  viewport.rebuildModules();
+  renderThumbnails(MODULES.filter((m) => hasRealModel(m.id)), onThumb);
+}
 void loadRealModels(
   (id) => MODULES.find((m) => m.id === id) ?? null,
-  () => viewport.rebuildModules(),
+  () => refreshRealModels(),
 );
 // accès console pour démonstration / tests automatisés
 (window as any).__app = { store, viewport };
@@ -387,11 +397,7 @@ function refreshHotbar() {
     catalog.toggle();
   });
 }
-renderThumbnails(MODULES, (id, url) => {
-  thumbs.set(id, url);
-  catalog.setThumb(id);
-  if (recent.includes(id)) refreshHotbar();
-});
+renderThumbnails(MODULES, onThumb);
 
 // ------------------------------------------------ outils & panneaux latéraux
 
@@ -1195,6 +1201,7 @@ fetch('/api/catalog')
       applyOverrides(r.overrides);
       store.update(() => {}, false);
       catalog.redraw();
+      if (Object.values(r.overrides as Record<string, { modelRot?: number }>).some((o) => o.modelRot)) refreshRealModels();
     }
   })
   .catch(() => {});

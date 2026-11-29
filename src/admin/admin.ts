@@ -4,6 +4,9 @@ import type { Project } from '../core/types';
 import { billOfMaterials, eur, num } from '../io/export';
 import { account } from '../ui/account';
 import { LOGO, icon } from '../ui/icons';
+import * as THREE from 'three';
+import { hasRealModel, loadRealModels, realModel } from '../models/glb';
+import { worldPorts } from '../core/geometry';
 import { HORIZON_LABELS, horizonOf, nextSeason, wearOf, type Horizon, type Unit } from '../core/fleet';
 
 /*
@@ -894,7 +897,39 @@ function printQuote(project: Project, owner: { name?: string; company?: string; 
 
 // ---------------------------------------------------------------- catalogue
 
+/**
+ * Aperçu d'un modèle 3D réaliste vu de dessus, avec ses points de connexion (barres orange) :
+ * le modèle est bien orienté quand ses entrées et sorties tombent sur les barres orange.
+ */
+let previewRenderer: THREE.WebGLRenderer | null = null;
+function modelPreview(id: string, rot: number): string {
+  const s = { ...spec(id), modelRot: rot };
+  const model = realModel(s);
+  if (!model) return '';
+  const W = 220,
+    H = 160;
+  previewRenderer ??= new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  previewRenderer.setSize(W, H);
+  previewRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2.4), model);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xff7a00 });
+  for (const p of worldPorts({ uid: 'x', type: id, x: 0, z: 0, rot: 0 }, s)) {
+    // barre orange posée sur le bord de connexion, juste à l'extérieur du module
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(p.dz) * 1.8 + 0.5, 0.2, Math.abs(p.dx) * 1.8 + 0.5), mat);
+    bar.position.set(p.x + p.dx * 0.45, 3, p.z + p.dz * 0.45);
+    scene.add(bar);
+  }
+  const ext = Math.max(s.L, s.W) / 2 + 1.4;
+  const cam = new THREE.OrthographicCamera(-ext * (W / H), ext * (W / H), ext, -ext, 0.1, 100);
+  cam.position.set(0, 20, 0.001);
+  cam.lookAt(0, 0, 0);
+  previewRenderer.render(scene, cam);
+  return previewRenderer.domElement.toDataURL('image/png');
+}
+
 async function renderCatalog(main: HTMLElement) {
+  await loadRealModels((id) => MODULES.find((m) => m.id === id) ?? null, () => undefined);
   const { overrides } = await api<{ overrides: Record<string, CatalogOverride> }>('GET', '/admin/catalog');
   const draft: Record<string, CatalogOverride> = JSON.parse(JSON.stringify(overrides));
   let q = '';
@@ -911,7 +946,21 @@ async function renderCatalog(main: HTMLElement) {
         <td class="r"><input data-f="cap" type="number" min="0" placeholder="${d.cap}" value="${o.cap ?? ''}" style="width:70px;text-align:right"></td>
         <td class="r"><input data-f="anchors" type="number" min="0" placeholder="${d.anchors}" value="${o.anchors ?? ''}" style="width:70px;text-align:right"></td>
         <td><label class="field" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" data-f="visible" ${o.disabled ? '' : 'checked'}> Visible</label></td>
+        <td>${
+          hasRealModel(s.id)
+            ? `<div class="model-rot"><img alt="Vue de dessus du modèle 3D" src="${modelPreview(s.id, o.modelRot ?? 0)}"><div><span class="pill">3D réaliste</span><button class="btn sm" data-a="rot" title="Tourner le modèle d'un quart de tour">${icon('rotr', 14)} Tourner · ${o.modelRot ?? 0}°</button></div></div>`
+            : '<span class="muted">—</span>'
+        }</td>
       </tr>`);
+      tr.querySelector<HTMLElement>('[data-a=rot]')?.addEventListener('click', () => {
+        const cur = { ...(draft[s.id] ?? {}) };
+        const next = ((cur.modelRot ?? 0) + 90) % 360;
+        if (next) cur.modelRot = next;
+        else delete cur.modelRot;
+        if (Object.keys(cur).length) draft[s.id] = cur;
+        else delete draft[s.id];
+        draw();
+      });
       tr.querySelectorAll<HTMLInputElement>('input').forEach((inp) => {
         inp.onchange = () => {
           const f = inp.dataset.f!;
@@ -928,9 +977,9 @@ async function renderCatalog(main: HTMLElement) {
       tb.appendChild(tr);
     }
   };
-  main.innerHTML = `<h1>Catalogue</h1><p class="sub">Prix, capacités et ancrages utilisés par l'outil (devis, générateur, plan d'ancrage). Laissez vide pour garder la valeur par défaut affichée en gris. Décochez « Visible » pour retirer un module du catalogue et du générateur.</p>
+  main.innerHTML = `<h1>Catalogue</h1><p class="sub">Prix, capacités et ancrages utilisés par l'outil (devis, générateur, plan d'ancrage). Laissez vide pour garder la valeur par défaut affichée en gris. Décochez « Visible » pour retirer un module du catalogue et du générateur. Pour un modèle 3D réaliste, « Tourner » le fait pivoter d'un quart de tour : il est bien orienté quand ses entrées et sorties tombent sur les barres orange (points de connexion). Enregistrez pour l'appliquer à tous.</p>
     <div class="toolbar"><input type="search" placeholder="Rechercher un module"><span style="flex:1"></span><button class="btn primary" data-a="save">Enregistrer le catalogue</button></div>
-    <table><thead><tr><th>Module</th><th>Dimensions</th><th class="r">Prix HT (€)</th><th class="r">Capacité</th><th class="r">Ancrages</th><th>Affichage</th></tr></thead><tbody></tbody></table>`;
+    <table><thead><tr><th>Module</th><th>Dimensions</th><th class="r">Prix HT (€)</th><th class="r">Capacité</th><th class="r">Ancrages</th><th>Affichage</th><th>Modèle 3D</th></tr></thead><tbody></tbody></table>`;
   const search = main.querySelector<HTMLInputElement>('input[type=search]')!;
   search.oninput = () => {
     q = search.value.trim().toLowerCase();

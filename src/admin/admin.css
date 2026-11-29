@@ -691,3 +691,6 @@ tfoot th{border-top:2px solid #cbd5e1;background:#f8fafc}
 .wear-bar i{display:block;height:100%;background:#22a06b;border-radius:3px}
 .wear-bar i.mid{background:#e3a008}
 .wear-bar i.hi{background:#d64545}
+.model-rot{display:flex;align-items:center;gap:10px}
+.model-rot img{width:110px;height:80px;border-radius:6px;background:#eef4f8;border:1px solid #d8e2ea}
+.model-rot>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px}

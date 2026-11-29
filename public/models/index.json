@@ -1,3 +1,5 @@
 {
-  "dome": { "file": "dome.glb" }
+  "dome": { "file": "dome.glb" },
+  "bend": { "file": "bend.glb", "rotY": 180 },
+  "dipbars": { "file": "dipbars.glb" }
 }

@@ -16,17 +16,28 @@ interface Entry {
   rotY?: number;
 }
 
+/** Scènes brutes chargées, et modèles normalisés par orientation (`id:rotation`). */
+const raw = new Map<string, THREE.Object3D>();
 const protos = new Map<string, THREE.Group>();
 let manifest: Record<string, Entry> = {};
 
-export const hasRealModel = (id: string) => protos.has(id) && !isHandmade(id);
-export const realModelCount = () => protos.size;
+export const hasRealModel = (id: string) => raw.has(id) && !isHandmade(id);
+export const realModelCount = () => raw.size;
+export const realModelIds = () => [...raw.keys()].filter((id) => !isHandmade(id));
 
-/** Copie du modèle réaliste d'un module, ou null s'il n'en a pas. */
+/** Copie du modèle réaliste d'un module (dans l'orientation réglée), ou null s'il n'en a pas. */
 export function realModel(s: ModuleSpec): THREE.Group | null {
-  if (isHandmade(s.id)) return null; // modèle fait main : prioritaire sur la reconstruction
-  const p = protos.get(s.id);
-  return p ? p.clone(true) : null;
+  if (isHandmade(s.id)) return null; // modèle fait main : prioritaire sur le modèle réaliste
+  const scene = raw.get(s.id);
+  if (!scene) return null;
+  const rot = ((manifest[s.id]?.rotY ?? 0) + (s.modelRot ?? 0)) % 360;
+  const key = `${s.id}:${rot}:${s.L}:${s.W}:${s.H}`;
+  let p = protos.get(key);
+  if (!p) {
+    p = normalize(scene.clone(true), s, rot);
+    protos.set(key, p);
+  }
+  return p.clone(true);
 }
 
 function normalize(scene: THREE.Object3D, s: ModuleSpec, rotY = 0): THREE.Group {
@@ -58,8 +69,9 @@ function normalize(scene: THREE.Object3D, s: ModuleSpec, rotY = 0): THREE.Group 
   // orientation : la plus grande dimension horizontale suit la longueur du module
   let box = new THREE.Box3().setFromObject(inner);
   let size = box.getSize(new THREE.Vector3());
+  // orientation automatique (la plus grande dimension suit la longueur), puis rotation réglée par quarts de tour
   let rot = (rotY * Math.PI) / 180;
-  if (!rotY && (size.x - size.z) * (s.L - s.W) < 0 && Math.abs(s.L - s.W) > 0.3) rot = Math.PI / 2;
+  if ((size.x - size.z) * (s.L - s.W) < 0 && Math.abs(s.L - s.W) > 0.3) rot += Math.PI / 2;
   inner.rotation.y = rot;
   box = new THREE.Box3().setFromObject(inner);
   size = box.getSize(new THREE.Vector3());
@@ -92,11 +104,11 @@ export async function loadRealModels(specOf: (id: string) => ModuleSpec | null, 
       if (!s) return;
       try {
         const gltf = await loader.loadAsync(`/models/${manifest[id].file}`);
-        protos.set(id, normalize(gltf.scene, s, manifest[id].rotY));
+        raw.set(id, gltf.scene);
       } catch {
         /* modèle illisible : rendu procédural conservé */
       }
     }),
   );
-  if (protos.size) onReady();
+  if (raw.size) onReady();
 }

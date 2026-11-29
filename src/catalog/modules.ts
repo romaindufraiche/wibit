@@ -207,6 +207,8 @@ export interface CatalogOverride {
   cap?: number;
   anchors?: number;
   disabled?: boolean;
+  /** Orientation du modèle 3D réaliste : 90, 180 ou 270 degrés. */
+  modelRot?: number;
 }
 
 /** Applique les réglages du catalogue définis dans l'administration (prix, capacité, ancrages, masquage). */
@@ -218,6 +220,7 @@ export function applyOverrides(overrides: Record<string, CatalogOverride>) {
     s.cap = o.cap ?? d.cap;
     s.anchors = o.anchors ?? d.anchors;
     s.disabled = !!o.disabled;
+    s.modelRot = o.modelRot ?? 0;
   }
 }
 

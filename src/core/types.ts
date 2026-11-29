@@ -79,6 +79,8 @@ export interface ModuleSpec {
   model: ModelSpec;
   /** Affichage catalogue « L × l » si différent de L × W (modules orientés). */
   displaySize?: string;
+  /** Rotation (degrés, par quarts de tour) du modèle 3D réaliste, réglée dans l'administration. */
+  modelRot?: number;
 }
 
 /** Instance posée dans le projet. */
