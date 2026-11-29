@@ -45,6 +45,7 @@ function normalize(scene: THREE.Object3D, s: ModuleSpec, rotY = 0): THREE.Group 
         m.material = new THREE.MeshPhysicalMaterial({
           color: src.color ?? new THREE.Color(0xffffff),
           map: src.map ?? null,
+          normalMap: src.normalMap ?? null,
           vertexColors: !!m.geometry.getAttribute('color'),
           metalness: 0,
           roughness: 0.42,

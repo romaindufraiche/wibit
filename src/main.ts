@@ -1,5 +1,6 @@
 import { APP_NAME } from './brand';
 import { MODULES, spec } from './catalog/modules';
+import { loadRealModels } from './models/glb';
 import { attachTo, findSnap, freeSpot } from './core/snap';
 import type { Placed, Project } from './core/types';
 import { Store, emptyProject } from './editor/store';
@@ -28,6 +29,11 @@ import { esc, h, initCatalog, renderHotbar, renderHud, renderInspector, siteFlyo
 
 const store = new Store();
 const viewport = new Viewport(document.getElementById('viewport')!, store);
+// modèles 3D réalistes (GLB de public/models, générés par IA depuis les rendus officiels puis recalés aux dimensions)
+void loadRealModels(
+  (id) => MODULES.find((m) => m.id === id) ?? null,
+  () => viewport.rebuildModules(),
+);
 // accès console pour démonstration / tests automatisés
 (window as any).__app = { store, viewport };
 // réglages du générateur par défaut : aucune option imposée (ni boucle InfinityLoop, ni grand toboggan, ni modules autonomes)

@@ -4,7 +4,7 @@ import REFS from '../catalog/references.json';
 import { CATEGORY_LABELS, MODULES } from '../catalog/modules';
 import type { Category, ModuleSpec } from '../core/types';
 import { buildModel } from '../models/builders';
-import { hasRealModel, realModel } from '../models/glb';
+import { hasRealModel, loadRealModels, realModel } from '../models/glb';
 import { isHandmade } from '../models/handmade';
 
 /*
@@ -50,7 +50,7 @@ const list = app.querySelector<HTMLElement>('.list')!;
 
 function card(s: ModuleSpec): string {
   const r = refs[s.id];
-  const kind = isHandmade(s.id) ? '<span class="tag hand">3D modélisée</span>' : hasRealModel(s.id) ? '<span class="tag real">3D reconstruite</span>' : '<span class="tag">3D procédurale</span>';
+  const kind = isHandmade(s.id) ? '<span class="tag hand">3D modélisée</span>' : hasRealModel(s.id) ? '<span class="tag real">3D réaliste</span>' : '<span class="tag">3D procédurale</span>';
   const img = r?.render ? `<img src="${esc(webp(r.render))}" data-orig="${esc(r.render)}" alt="${esc(r.name)}" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noimg">Pas de rendu officiel</div>`;
   const shot = shots.get(s.id);
   return `<article class="card" data-id="${s.id}">
@@ -212,6 +212,11 @@ list.addEventListener(
   true,
 );
 
-draw();
-// modèles faits main et procéduraux (les reconstructions automatiques ne sont plus utilisées)
-renderShots(() => document.body.classList.add('ready'));
+// modèles faits main, modèles réalistes (GLB) s'il y en a, puis rendus procéduraux
+void loadRealModels(
+  (id) => MODULES.find((m) => m.id === id) ?? null,
+  () => undefined,
+).finally(() => {
+  draw();
+  renderShots(() => document.body.classList.add('ready'));
+});
