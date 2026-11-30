@@ -2,6 +2,7 @@ import { MODULES, spec } from '../catalog/modules';
 import { angleOf, moduleOBB, obbDistance, obbOverlap, pointInOBB, snapTransform, worldPorts, zoneOBB, type OBB } from '../core/geometry';
 import { bounds, insideSite, obbInsideSite, outlineEdges, shoreEdges, siteOutline } from '../core/region';
 import { buildGraph } from '../core/graph';
+import { COVERAGE_TARGET, MIN_WATCH_SPACING, coverage, watchRange } from '../core/surveillance';
 import { isOffshore, snapToShore } from '../editor/flag';
 import type { Audience, ModuleSpec, Placed, Project, Site, Vec2 } from '../core/types';
 import { AUDIENCE_LIMITS, RULES, computeStats, edgeMarginOf, validate } from '../rules/validate';
@@ -304,6 +305,7 @@ export class Builder {
       if (s.role !== 'obstacle' && s.role !== 'tower') continue;
       if (s.ports.length !== 2) continue;
       if (prev && (prev.role === 'obstacle' || prev.role === 'tower') && Math.abs(prev.H - s.H) >= RULES.maxHeightStep) continue;
+      if (prev?.role === 'tower' && s.role === 'tower') continue; // jamais deux tours à la suite
       if (s.diff >= 4 && run.expert >= RULES.maxExpertRun) continue;
       let w = Math.exp(-Math.abs(s.diff - this.targetDiff) * 0.9) * this.novelty(s.id, prev?.id);
       if (s.role === 'tower') w *= 0.7;
@@ -610,32 +612,43 @@ export class Builder {
   }
 
   /** Postes de surveillance : nombre selon la capacité, placés pour couvrir les modules les plus éloignés. */
-  placeWatch(forCapacity = this.cap) {
-    const needed = Math.ceil(forCapacity / RULES.usersPerWatch);
-    const types = this.rng.shuffle(this.allowed.filter((s) => s.role === 'watch' && s.ports.length > 0 && s.id !== 'watcharound').map((s) => s.id));
-    let have = this.mods.filter((m) => spec(m.type).role === 'watch').length;
-    for (let k = 0; k < needed + 2 && (have < needed || this.uncovered().length > 0); k++) {
+  /**
+   * Postes de surveillance : ajoutés un par un là où ils font gagner le plus de surface visible
+   * (portée selon la hauteur, angles morts derrière les modules hauts), jusqu'à couvrir 90 % du parc.
+   * Jamais accrochés à un autre poste ni à moins de 12 m d'un autre : pas de postes en enfilade.
+   */
+  placeWatch(_forCapacity = this.cap) {
+    const types = this.allowed
+      .filter((s) => s.role === 'watch' && s.ports.length > 0 && s.id !== 'watcharound' && s.category === 'watch')
+      .sort((x, y) => watchRange(y) - watchRange(x))
+      .map((s) => s.id);
+    if (!types.length) return;
+    for (let k = 0; k < 8; k++) {
+      const cov = coverage(this.mods);
+      if (cov.watches > 0 && cov.ratio >= COVERAGE_TARGET) break;
       const watches = this.mods.filter((m) => spec(m.type).role === 'watch');
-      const target = this.uncovered()[0];
-      const candidates = this.free
-        .filter((f) => spec(this.mods.find((m) => m.uid === f.uid)!.type).role !== 'terminal')
-        .map((f) => ({
-          f,
-          s: target ? -Math.hypot(f.x - target.x, f.z - target.z) : Math.min(...watches.map((w) => Math.hypot(w.x - f.x, w.z - f.z)), 999),
-        }))
-        .sort((a, b) => b.s - a.s);
-      let done = false;
-      for (const { f } of candidates.slice(0, 8)) {
-        for (const t of types) {
-          if (this.attach(t, f)) {
-            done = true;
-            have++;
-            break;
-          }
+      const poor = this.mods.filter((m) => (cov.perModule.get(m.uid) ?? 1) < 0.5);
+      const focus = poor.length ? poor : this.mods;
+      const c = { x: focus.reduce((a, m) => a + m.x, 0) / focus.length, z: focus.reduce((a, m) => a + m.z, 0) / focus.length };
+      const cands = this.free
+        .filter((f) => {
+          const r = spec(this.mods.find((m) => m.uid === f.uid)!.type).role;
+          return r !== 'terminal' && r !== 'watch' && watches.every((w) => Math.hypot(w.x - f.x, w.z - f.z) >= MIN_WATCH_SPACING);
+        })
+        .sort((p, q) => Math.hypot(p.x - c.x, p.z - c.z) - Math.hypot(q.x - c.x, q.z - c.z))
+        .slice(0, 30);
+      let best: { f: OpenPort; t: string; r: number } | null = null;
+      for (const f of cands)
+        for (const t of this.rng.shuffle(types.slice(0, 4))) {
+          const mark = this.mods.length;
+          if (!this.attach(t, f)) continue;
+          const r = coverage(this.mods).ratio;
+          this.truncate(mark);
+          if (!best || r > best.r) best = { f, t, r };
+          break;
         }
-        if (done) break;
-      }
-      if (!done) break;
+      if (!best || (cov.watches > 0 && best.r <= cov.ratio + 0.01)) break;
+      if (!this.attach(best.t, best.f)) break;
     }
   }
 

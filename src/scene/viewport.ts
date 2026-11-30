@@ -16,6 +16,7 @@ import type { Placed } from '../core/types';
 import type { Store } from '../editor/store';
 import { edgeMarginOf } from '../rules/validate';
 import { buildModel } from '../models/builders';
+import { visibilityGrid, watchRange } from '../core/surveillance';
 
 export interface ViewOptions {
   grid: boolean;
@@ -25,6 +26,8 @@ export interface ViewOptions {
   buoys: boolean;
   /** Aménagements (gradins, transats…) : masqués pendant la conception, affichés en mode Play. */
   decor: boolean;
+  /** Zones vues depuis tous les postes de surveillance, avec les angles morts. */
+  watch: boolean;
 }
 
 interface ModObj {
@@ -68,7 +71,7 @@ export class Viewport {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
-  opts: ViewOptions = { grid: true, ports: true, zones: true, anchors: false, buoys: false, decor: false };
+  opts: ViewOptions = { grid: true, ports: true, zones: true, anchors: false, buoys: false, decor: false, watch: false };
   /** Aménagements affichés temporairement (panneau « Aménagements » ouvert). */
   decorEditing = false;
   onDropModule?: (type: string, x: number, z: number) => void;
@@ -83,6 +86,10 @@ export class Viewport {
   private siteGroup = new THREE.Group();
   private buoyGroup = new THREE.Group();
   private anchorGroup = new THREE.Group();
+  /** Zones de surveillance : vert = vu depuis un poste, rouge = angle mort, cercle = portée. */
+  private watchGroup = new THREE.Group();
+  private watchKey = '';
+  private watchTimer = 0;
   private shoreGroup = new THREE.Group();
   private decorGroup = new THREE.Group();
   private flagGroup = new THREE.Group();
@@ -149,7 +156,7 @@ export class Viewport {
     this.controls.maxDistance = 600;
 
     this.setupEnvironment();
-    this.scene.add(this.siteGroup, this.buoyGroup, this.anchorGroup, this.shoreGroup, this.decorGroup, this.flagGroup);
+    this.scene.add(this.siteGroup, this.buoyGroup, this.anchorGroup, this.watchGroup, this.shoreGroup, this.decorGroup, this.flagGroup);
 
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(container);
@@ -414,6 +421,7 @@ export class Viewport {
     }
     this.updateBuoys();
     this.updateAnchors();
+    this.updateWatch();
   }
 
   private createObj(m: Placed): ModObj {
@@ -465,6 +473,72 @@ export class Viewport {
         mesh.position.set(z.x, 0.04, z.z);
         o.overlays.add(mesh);
       }
+    }
+  }
+
+  /**
+   * Zones de surveillance : du poste sélectionné, ou de tous les postes si le calque est activé.
+   * Calcul différé de 120 ms (pendant un glisser, la carte se met à jour une fois le geste posé).
+   */
+  private updateWatch() {
+    const { project, selection } = this.store;
+    const watches = project.modules.filter((m) => spec(m.type).role === 'watch' && (this.opts.watch || selection.has(m.uid)));
+    const key = watches.length ? JSON.stringify([watches.map((w) => w.uid), project.modules.map((m) => [m.type, m.x, m.z, m.rot])]) : '';
+    if (key === this.watchKey) return;
+    this.watchKey = key;
+    clearTimeout(this.watchTimer);
+    if (!watches.length) {
+      this.clearWatch();
+      return;
+    }
+    this.watchTimer = window.setTimeout(() => this.drawWatch(watches, project.modules), 120);
+  }
+  private clearWatch() {
+    for (const c of [...this.watchGroup.children]) {
+      this.watchGroup.remove(c);
+      const m = c as THREE.Mesh;
+      m.geometry?.dispose();
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat?.map?.dispose();
+      mat?.dispose();
+    }
+  }
+  private drawWatch(watches: Placed[], mods: Placed[]) {
+    this.clearWatch();
+    const R = Math.max(...watches.map((w) => watchRange(spec(w.type))));
+    const b = { minX: Math.min(...watches.map((w) => w.x)) - R, maxX: Math.max(...watches.map((w) => w.x)) + R, minZ: Math.min(...watches.map((w) => w.z)) - R, maxZ: Math.max(...watches.map((w) => w.z)) + R };
+    const cell = Math.max(0.6, Math.min(1.2, (b.maxX - b.minX) / 110));
+    const g = visibilityGrid(mods, watches, b, cell);
+    const canvas = document.createElement('canvas');
+    canvas.width = g.w;
+    canvas.height = g.h;
+    const ctx = canvas.getContext('2d')!;
+    const img = ctx.createImageData(g.w, g.h);
+    for (let i = 0; i < g.data.length; i++) {
+      const v = g.data[i];
+      const o = i * 4;
+      if (v === 1) img.data.set([34, 197, 94, 70], o);
+      else if (v === 2) img.data.set([220, 38, 38, 120], o);
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.magFilter = THREE.LinearFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const W = g.w * cell,
+      H = g.h * cell;
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.set(b.minX + W / 2, 0.06, b.minZ + H / 2);
+    plane.renderOrder = 4;
+    this.watchGroup.add(plane);
+    // limite de portée de chaque poste
+    for (const w of watches) {
+      const r = watchRange(spec(w.type));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.18, r, 96), new THREE.MeshBasicMaterial({ color: 0x15803d, transparent: true, opacity: 0.8, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(w.x, 0.08, w.z);
+      ring.renderOrder = 5;
+      this.watchGroup.add(ring);
     }
   }
 

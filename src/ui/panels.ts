@@ -1,4 +1,5 @@
 import REFS from '../catalog/references.json';
+import { coverage, watchRange } from '../core/surveillance';
 import { CATEGORY_LABELS, MODULES, spec } from '../catalog/modules';
 import type { Audience, Category, ModuleSpec } from '../core/types';
 import type { Store } from '../editor/store';
@@ -148,7 +149,7 @@ export function renderHotbar(recent: string[], catalogOpen: boolean, onAdd: (t: 
 
 let rulesOpen = false;
 let detailsOpen = false;
-let hudCollapsed = false;
+let hudCollapsed = true; // replié par défaut : le prix et la capacité restent visibles
 
 export function renderHud(store: Store, onPick: (uids: string[]) => void, onQuote: () => void = () => {}) {
   const el = document.getElementById('hud')!;
@@ -257,7 +258,9 @@ export function renderInspector(store: Store, hd: InspectorHandlers) {
         <span class="chip"><b>${s.role === 'watch' ? 'Surveillance' : s.cap + ' pers.'}</b></span>
         <span class="chip">Connexions <b>${used}/${s.ports.length}</b></span>
         <span class="chip"><b>${eur(s.price)}</b></span>
+        ${s.role === 'watch' ? `<span class="chip watch">Portée <b>${watchRange(s)} m</b></span><span class="chip watch">Voit <b>${Math.round(coverage(store.project.modules, [m]).ratio * 100)} %</b> du parc</span>` : ''}
       </div>
+      ${s.role === 'watch' ? '<div class="note" style="margin-top:6px">Zone verte : eau visible depuis ce poste · rouge : angles morts derrière les modules hauts.</div>' : ''}
       ${issues.length ? `<div class="issue-list">${issues.map((i) => `<div class="issue"><span class="dot ${i.level}"></span><span>${esc(i.message)}</span></div>`).join('')}</div>` : ''}
       ${officialVisual(s.id)}`;
   }

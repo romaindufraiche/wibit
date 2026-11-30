@@ -466,6 +466,7 @@ const LAYERS: [keyof Viewport['opts'], string][] = [
   ['anchors', 'Ancrages'],
   ['buoys', 'Balisage'],
   ['decor', 'Aménagements de piscine (gradins, transats…)'],
+  ['watch', 'Zones de surveillance et angles morts'],
 ];
 
 function openFlyout(name: string) {

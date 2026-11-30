@@ -2,6 +2,7 @@ import { spec } from '../catalog/modules';
 import { angleOf, moduleOBB, obbCorners, rotate } from '../core/geometry';
 import type { ModuleSpec, Placed, PortSpec, Site, Vec2 } from '../core/types';
 import { RULES } from '../rules/validate';
+import { COVERAGE_TARGET, coverage } from '../core/surveillance';
 import { Builder, type GenParams, type OpenPort } from './generator';
 import { hashSeed, makeRng } from './rng';
 
@@ -498,17 +499,9 @@ function attemptLoop(b: Builder, plan: StrokePlan): { progress: number } {
   return { progress: 0 };
 }
 
-/** Un seul poste de surveillance, et seulement si les nouveaux modules sont hors de portée des postes existants. */
-function watchForNew(b: Builder, from: number) {
-  const fresh = b.mods.slice(from);
-  const watches = () => b.mods.filter((m) => spec(m.type).role === 'watch');
-  const uncovered = fresh.filter((m) => !watches().some((w) => len(w, m) <= RULES.watchRadius));
-  if (!uncovered.length) return;
-  const c = uncovered.reduce((a, m) => ({ x: a.x + m.x / uncovered.length, z: a.z + m.z / uncovered.length }), { x: 0, z: 0 });
-  const freshIds = new Set(fresh.map((m) => m.uid));
-  const ports = b.free.filter((f) => freshIds.has(f.uid) && spec(b.mods.find((m) => m.uid === f.uid)!.type).role === 'connector').sort((p, q) => len(p, c) - len(q, c));
-  const types = b.usable().filter((s) => s.role === 'watch' && s.ports.length && s.id !== 'watcharound').map((s) => s.id);
-  for (const f of ports.slice(0, 6)) for (const t of types) if (b.attach(t, f)) return;
+/** Postes de surveillance complétés seulement si le tracé fait passer la couverture sous 90 %. */
+function watchForNew(b: Builder, _from: number) {
+  if (coverage(b.mods).ratio < COVERAGE_TARGET) b.placeWatch();
 }
 
 export interface StrokeResult {
