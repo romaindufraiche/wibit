@@ -690,10 +690,14 @@ export class Viewport {
         this.store.live((proj) => {
           const sel = proj.modules.filter((m) => d.orig.has(m.uid));
           const others = proj.modules.filter((m) => !d.orig.has(m.uid));
+          // un seul déplacement, arrondi au quart de mètre, appliqué à tout le groupe : les écarts entre
+          // modules ne changent jamais (arrondir chaque position séparément créait chevauchements et déconnexions)
+          const rdx = Math.round(dx * 4) / 4,
+            rdz = Math.round(dz * 4) / 4;
           for (const m of sel) {
             const o = d.orig.get(m.uid)!;
-            m.x = Math.round((o.x + dx) * 4) / 4;
-            m.z = Math.round((o.z + dz) * 4) / 4;
+            m.x = o.x + rdx;
+            m.z = o.z + rdz;
           }
           if (sel.length === 1 && !e.altKey) {
             const snap = findSnap(sel[0], others);
@@ -702,6 +706,20 @@ export class Viewport {
               sel[0].z = snap.z;
               sel[0].rot = snap.rot;
             }
+          } else if (sel.length > 1 && !e.altKey) {
+            // groupe : aimantation par translation seule (sans pivoter), au plus près parmi ses modules
+            let best: { sx: number; sz: number; d: number } | null = null;
+            for (const m of sel) {
+              const snap = findSnap(m, others);
+              if (!snap || Math.abs(Math.atan2(Math.sin(snap.rot - m.rot), Math.cos(snap.rot - m.rot))) > 0.01) continue;
+              const dd = Math.hypot(snap.x - m.x, snap.z - m.z);
+              if (!best || dd < best.d) best = { sx: snap.x - m.x, sz: snap.z - m.z, d: dd };
+            }
+            if (best)
+              for (const m of sel) {
+                m.x += best.sx;
+                m.z += best.sz;
+              }
           }
         });
         return;
