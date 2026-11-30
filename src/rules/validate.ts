@@ -194,9 +194,14 @@ export function validate(project: Project, graph: ParkGraph = buildGraph(project
   const stats = computeStats(project, graph);
   const watches = mods.filter((p) => spec(p.type).role === 'watch');
   const needed = Math.ceil(stats.capacity / RULES.usersPerWatch);
-  if (mods.length > 0 && watches.length < needed)
+  const pool = project.site.kind === 'pool';
+  // en piscine : surveillance depuis la plage du bassin, pas de tour de garde ni de poste flottant
+  if (pool)
+    for (const w of watches.filter((p) => spec(p.type).category === 'watch'))
+      add('R11', 'warning', `${spec(w.type).name} : pas de tour de garde en piscine, le sauveteur surveille depuis la plage du bassin.`, [w.uid]);
+  if (!pool && mods.length > 0 && watches.length < needed)
     add('R11', 'warning', `${watches.length} poste(s) de surveillance pour ${stats.capacity} baigneurs : ${needed} recommandé(s) (un pour ${RULES.usersPerWatch}).`);
-  if (watches.length && mods.length - watches.length >= 3) {
+  if (!pool && watches.length && mods.length - watches.length >= 3) {
     const cov = coverage(mods);
     if (cov.ratio < COVERAGE_TARGET)
       add('R11', 'warning', `Surveillance : ${Math.round(cov.ratio * 100)} % du parc visible depuis les postes (objectif ${Math.round(COVERAGE_TARGET * 100)} %), ${cov.blind.length} module(s) hors de vue ou dans un angle mort.`, cov.blind);

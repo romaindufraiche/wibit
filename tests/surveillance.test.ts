@@ -26,4 +26,12 @@ describe('surveillance', () => {
     const c = coverage(mods);
     expect(c.perModule.get('b')!).toBeLessThan(0.5);
   });
+
+  it('piscine : aucune tour de garde, surveillance depuis la plage du bassin', () => {
+    const site = { length: 50, width: 25, depth: 2.2, kind: 'pool' as const };
+    const r = generatePark(site, { ...DEFAULT_PARAMS, capacity: 80, seed: 'piscine' });
+    expect(r.modules.filter((m) => spec(m.type).category === 'watch')).toEqual([]);
+    const withTower = [...r.modules, { uid: 'gt', type: 'guardtower', x: 0, z: 0, rot: 0 }];
+    expect(validate({ version: 1, name: '', site, audience: 'mixed', modules: withTower }).some((i) => i.rule === 'R11' && i.uids.includes('gt'))).toBe(true);
+  });
 });

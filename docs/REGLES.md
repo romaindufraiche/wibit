@@ -55,7 +55,8 @@ sortie de glisse (orange) ou réception de saut (rose). Exemples : 4 m devant un
 | R08 | Erreur | Chaque îlot de modules possède au moins un accès (Base, Step, StartGate ou module SUS). | — |
 | R09 | Alerte | Deux obstacles reliés n'ont pas plus de 1,5 m d'écart de hauteur : sinon insérer une Junction / plateforme. | `maxHeightStep = 1.5` |
 | R10 | Alerte | Pas plus de 4 obstacles enchaînés sans plateforme de repos, ni plus de 2 obstacles « experts » (difficulté ≥ 4) d'affilée. | `maxRun = 4`, `maxExpertRun = 2` |
-| R11 | Alerte | 1 poste de surveillance par 50 baigneurs, et chaque module à ≤ 25 m d'un poste. | `usersPerWatch = 50`, `watchRadius = 25` |
+| R11 | Alerte | Lac : 1 poste de surveillance par 50 baigneurs, et 90 % de la surface du parc visible d'au moins un poste (portée 15 m + 4 m par mètre de hauteur, 30 m maxi ; angles morts derrière les modules plus hauts que la ligne de vue). Piscine : aucune tour de garde ni poste flottant, la surveillance se fait depuis la plage du bassin. | `usersPerWatch = 50`, `COVERAGE_TARGET = 0,9` |
+| R16 | Alerte | Postes de surveillance à moins de 8 m l'un de l'autre ; deux tours reliées directement. | `MIN_WATCH_SPACING_SMALL = 8` |
 | R12 | Alerte | Profil public : Enfants ≤ 2 m de haut et difficulté ≤ 2 ; Famille ≤ 3,5 m et difficulté ≤ 4. | `AUDIENCE_LIMITS` |
 | R13 | Info | Extrémité libre sur un obstacle : terminer par un TakeOff, un Slope ou un module de fin. | — |
 | R14 | Info | Au-delà de 60 places, une boucle InfinityLoop est recommandée (pas de goulet). | `loopAdvisedFrom = 60` |

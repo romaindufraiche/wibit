@@ -114,7 +114,8 @@ export class Builder {
   ) {
     const lim = AUDIENCE_LIMITS[p.audience];
     this.outline = siteOutline(site);
-    this.allowed = MODULES.filter((s) => !s.disabled && s.depth <= site.depth && (s.role === 'watch' || (s.H <= lim.maxH && s.diff <= lim.maxDiff)));
+    // en piscine, la surveillance se fait depuis la plage du bassin : pas de tour de garde ni de poste flottant
+    this.allowed = MODULES.filter((s) => !s.disabled && s.depth <= site.depth && !(site.kind === 'pool' && s.category === 'watch') && (s.role === 'watch' || (s.H <= lim.maxH && s.diff <= lim.maxDiff)));
     this.targetDiff = Math.min(lim.maxDiff, 1 + (p.intensity - 1) * 0.9);
     this.maxRun = p.intensity >= 4 ? 4 : 3;
     this.stockLeft = new Map(Object.entries(p.stock ?? {}));
@@ -619,6 +620,7 @@ export class Builder {
    * poste ni à moins de 12 m : pas de postes en enfilade.
    */
   placeWatch(forCapacity = this.cap, allowStandalone = true) {
+    if (this.site.kind === 'pool') return; // surveillance depuis la plage du bassin
     const needed = Math.max(1, Math.ceil(forCapacity / RULES.usersPerWatch));
     const types = this.allowed
       .filter((s) => s.role === 'watch' && s.ports.length > 0 && s.id !== 'watcharound' && s.category === 'watch')

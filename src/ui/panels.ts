@@ -51,6 +51,7 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
 
   const fits = (s: ModuleSpec) => {
     const lim = AUDIENCE_LIMITS[store.project.audience];
+    if (store.project.site.kind === 'pool' && s.category === 'watch') return false; // pas de tour de garde en piscine
     return s.depth <= store.project.site.depth && (s.role === 'watch' || (s.H <= lim.maxH && s.diff <= lim.maxDiff));
   };
 
