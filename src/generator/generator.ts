@@ -613,43 +613,90 @@ export class Builder {
 
   /** Postes de surveillance : nombre selon la capacité, placés pour couvrir les modules les plus éloignés. */
   /**
-   * Postes de surveillance : ajoutés un par un là où ils font gagner le plus de surface visible
-   * (portée selon la hauteur, angles morts derrière les modules hauts), jusqu'à couvrir 90 % du parc.
-   * Jamais accrochés à un autre poste ni à moins de 12 m d'un autre : pas de postes en enfilade.
+   * Postes de surveillance : un pour 50 baigneurs, et assez pour voir 90 % du parc (portée selon la
+   * hauteur, angles morts derrière les modules hauts). Chaque poste est posé là où il couvre le plus de
+   * surface ; à couverture égale, le plus loin possible des autres postes. Jamais accrochés à un autre
+   * poste ni à moins de 12 m : pas de postes en enfilade.
    */
-  placeWatch(_forCapacity = this.cap) {
+  placeWatch(forCapacity = this.cap) {
+    const needed = Math.max(1, Math.ceil(forCapacity / RULES.usersPerWatch));
     const types = this.allowed
       .filter((s) => s.role === 'watch' && s.ports.length > 0 && s.id !== 'watcharound' && s.category === 'watch')
       .sort((x, y) => watchRange(y) - watchRange(x))
       .map((s) => s.id);
     if (!types.length) return;
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < needed + 6; k++) {
       const cov = coverage(this.mods);
-      if (cov.watches > 0 && cov.ratio >= COVERAGE_TARGET) break;
       const watches = this.mods.filter((m) => spec(m.type).role === 'watch');
+      const enough = watches.length >= needed && cov.ratio >= COVERAGE_TARGET;
+      if (enough) break;
       const poor = this.mods.filter((m) => (cov.perModule.get(m.uid) ?? 1) < 0.5);
       const focus = poor.length ? poor : this.mods;
       const c = { x: focus.reduce((a, m) => a + m.x, 0) / focus.length, z: focus.reduce((a, m) => a + m.z, 0) / focus.length };
-      const cands = this.free
-        .filter((f) => {
+      const spread = (x: number, z: number) => (watches.length ? Math.min(...watches.map((w) => Math.hypot(w.x - x, w.z - z))) : Infinity);
+      const ok = (gap: number) =>
+        this.free.filter((f) => {
           const r = spec(this.mods.find((m) => m.uid === f.uid)!.type).role;
-          return r !== 'terminal' && r !== 'watch' && watches.every((w) => Math.hypot(w.x - f.x, w.z - f.z) >= MIN_WATCH_SPACING);
-        })
-        .sort((p, q) => Math.hypot(p.x - c.x, p.z - c.z) - Math.hypot(q.x - c.x, q.z - c.z))
+          return r !== 'terminal' && r !== 'watch' && spread(f.x, f.z) >= gap;
+        });
+      // 12 m d'écart au moins ; dans un petit parc, 8 m (jamais côte à côte)
+      let pool = ok(MIN_WATCH_SPACING);
+      if (!pool.length) pool = ok(MIN_WATCH_SPACING * 0.67);
+      const cands = pool
+        // près des zones mal vues, ou (couverture déjà atteinte) loin des postes existants
+        .sort((p, q) => (poor.length ? Math.hypot(p.x - c.x, p.z - c.z) - Math.hypot(q.x - c.x, q.z - c.z) : spread(q.x, q.z) - spread(p.x, p.z)))
         .slice(0, 30);
-      let best: { f: OpenPort; t: string; r: number } | null = null;
+      let best: { f: OpenPort; t: string; score: number; r: number } | null = null;
       for (const f of cands)
         for (const t of this.rng.shuffle(types.slice(0, 4))) {
           const mark = this.mods.length;
           if (!this.attach(t, f)) continue;
           const r = coverage(this.mods).ratio;
           this.truncate(mark);
-          if (!best || r > best.r) best = { f, t, r };
+          // surface couverte d'abord ; une fois la couverture atteinte, éloignement des autres postes
+          const score = cov.ratio >= COVERAGE_TARGET ? Math.min(40, spread(f.x, f.z)) : r + Math.min(30, spread(f.x, f.z)) * 0.0005;
+          if (!best || score > best.score) best = { f, t, score, r };
           break;
         }
-      if (!best || (cov.watches > 0 && best.r <= cov.ratio + 0.01)) break;
+      if (!best) {
+        // plus de point d'accroche utilisable : poste autonome ancré dans l'eau, là où il voit le plus
+        if (!this.placeStandaloneWatch(watches, cov.ratio, spread)) break;
+        continue;
+      }
+      // la couverture ne progresse plus et la capacité est déjà surveillée : inutile d'en rajouter
+      if (watches.length >= needed && best.r <= cov.ratio + 0.01) break;
       if (!this.attach(best.t, best.f)) break;
     }
+  }
+
+  /** Poste de surveillance autonome (WatchSpot, WatchRaft…) posé au bord du parc, là où il couvre le plus. */
+  private placeStandaloneWatch(watches: Placed[], current: number, spread: (x: number, z: number) => number): boolean {
+    const types = this.allowed.filter((s) => s.role === 'watch' && s.category === 'watch' && ['watchspot', 'watchraft'].includes(s.id)).map((s) => s.id);
+    if (!types.length) return false;
+    let best: { type: string; tf: { x: number; z: number; rot: number }; score: number } | null = null;
+    for (const m of this.mods) {
+      const sm = spec(m.type);
+      if (sm.role === 'watch') continue;
+      for (let a = 0; a < 8; a++) {
+        const ang = (a / 8) * Math.PI * 2;
+        const d = Math.max(sm.L, sm.W) / 2 + 5;
+        const x = m.x + Math.cos(ang) * d,
+          z = m.z + Math.sin(ang) * d;
+        if (spread(x, z) < MIN_WATCH_SPACING * 0.67) continue;
+        for (const type of types) {
+          const s = spec(type);
+          const tf = { x, z, rot: Math.round((ang + Math.PI / 2) / (Math.PI / 2)) * (Math.PI / 2) };
+          if (!this.fits(s, tf, null)) continue;
+          const r = coverage(this.mods, [...watches, { uid: '_w', type, ...tf }]).ratio;
+          const score = current >= COVERAGE_TARGET ? Math.min(40, spread(x, z)) : r + Math.min(30, spread(x, z)) * 0.0005;
+          if (!best || score > best.score) best = { type, tf, score };
+          break;
+        }
+      }
+    }
+    if (!best) return false;
+    this.place(best.type, best.tf);
+    return true;
   }
 
   uncovered(): Placed[] {
@@ -740,8 +787,10 @@ function attempt(site: Site, p: GenParams, rng: Rng): Builder {
       if (!pool.length) break;
       b.growTrail(rng.pick(pool), rng.int(2, 5), p.capacity);
     }
-    b.closeDeadEnds();
+    // postes de surveillance avant de fermer les extrémités : il reste des points d'accroche partout
     b.placeAccesses();
+    b.placeWatch();
+    b.closeDeadEnds();
     b.placeWatch();
     if (p.standalones) b.placeStandalones();
     return b;
@@ -787,8 +836,10 @@ function attempt(site: Site, p: GenParams, rng: Rng): Builder {
     b.growTrail(op, rng.int(1, 4), p.capacity);
   }
 
-  b.closeDeadEnds();
+  // postes de surveillance avant de fermer les extrémités : il reste des points d'accroche partout
   b.placeAccesses();
+  b.placeWatch();
+  b.closeDeadEnds();
   b.placeWatch();
   if (p.standalones) b.placeStandalones();
   return b;
@@ -884,8 +935,9 @@ export function extendPark(site: Site, existing: Placed[], params: GenParams, at
         b.free = b.free.filter((f) => !(f.uid === op.uid && f.portId === op.portId));
       }
     }
-    b.closeDeadEnds();
     b.placeAccesses();
+    b.placeWatch();
+    b.closeDeadEnds();
     b.placeWatch();
     // reste du budget : modules autonomes dans l'eau libre (Volley, Bouncer, IceTower…)
     for (let k = 0; k < 4 && !b.exhausted(); k++) {

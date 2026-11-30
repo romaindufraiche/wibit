@@ -16,6 +16,8 @@ import type { ModuleSpec, Placed, Vec2 } from './types';
 export const COVERAGE_TARGET = 0.9;
 /** Écart minimal entre deux postes de surveillance (m) : un poste juste à côté d'un autre n'apporte rien. */
 export const MIN_WATCH_SPACING = 12;
+/** En dessous de cet écart (8 m), deux postes sont considérés comme côte à côte. */
+export const MIN_WATCH_SPACING_SMALL = 8;
 
 export const isWatch = (s: ModuleSpec) => s.role === 'watch';
 export const watchRange = (s: ModuleSpec) => Math.min(30, 15 + 4 * s.H);
@@ -157,6 +159,6 @@ export function crowdedWatches(mods: Placed[]): string[][] {
   const out: string[][] = [];
   for (let i = 0; i < watches.length; i++)
     for (let j = i + 1; j < watches.length; j++)
-      if (Math.hypot(watches[i].x - watches[j].x, watches[i].z - watches[j].z) < MIN_WATCH_SPACING) out.push([watches[i].uid, watches[j].uid]);
+      if (Math.hypot(watches[i].x - watches[j].x, watches[i].z - watches[j].z) < MIN_WATCH_SPACING_SMALL) out.push([watches[i].uid, watches[j].uid]);
   return out;
 }

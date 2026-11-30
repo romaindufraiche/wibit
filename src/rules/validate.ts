@@ -3,7 +3,7 @@ import { moduleOBB, obbCorners, obbDistance, obbOverlap, zoneOBB } from '../core
 import { obbInsideSite, siteOutline } from '../core/region';
 import { buildGraph, components, freePorts, loopCount, near, type ParkGraph } from '../core/graph';
 import { computeAnchors } from '../core/anchors';
-import { COVERAGE_TARGET, MIN_WATCH_SPACING, coverage, crowdedWatches } from '../core/surveillance';
+import { COVERAGE_TARGET, MIN_WATCH_SPACING_SMALL, coverage, crowdedWatches } from '../core/surveillance';
 import type { Audience, Issue, Placed, Project, Site, Vec2 } from '../core/types';
 
 /*
@@ -137,7 +137,8 @@ export function validate(project: Project, graph: ParkGraph = buildGraph(project
   }
 
   // R07 isolés / R08 accès
-  const modular = mods.filter((p) => spec(p.type).ports.length > 0);
+  // un poste de surveillance peut être autonome (ancré seul dans l'eau, rejoint par le sauveteur)
+  const modular = mods.filter((p) => spec(p.type).ports.length > 0 && spec(p.type).role !== 'watch');
   if (modular.length > 1) {
     for (const p of modular) {
       if ((graph.adj.get(p.uid)?.size ?? 0) === 0) add('R07', 'error', `${spec(p.type).name} n'est relié à aucun module.`, [p.uid]);
@@ -189,18 +190,20 @@ export function validate(project: Project, graph: ParkGraph = buildGraph(project
     }
   }
 
-  // R11 surveillance : 90 % de la surface du parc visible d'au moins un poste (portée selon la hauteur, angles morts)
+  // R11 surveillance : un poste pour 50 baigneurs, et 90 % de la surface du parc visible d'au moins un poste
+  const stats = computeStats(project, graph);
   const watches = mods.filter((p) => spec(p.type).role === 'watch');
-  if (mods.length - watches.length >= 3) {
+  const needed = Math.ceil(stats.capacity / RULES.usersPerWatch);
+  if (mods.length > 0 && watches.length < needed)
+    add('R11', 'warning', `${watches.length} poste(s) de surveillance pour ${stats.capacity} baigneurs : ${needed} recommandé(s) (un pour ${RULES.usersPerWatch}).`);
+  if (watches.length && mods.length - watches.length >= 3) {
     const cov = coverage(mods);
-    if (!watches.length) add('R11', 'warning', 'Aucun poste de surveillance : ajoutez un GuardTower, un WatchTopper ou un WatchRaft.');
-    else if (cov.ratio < COVERAGE_TARGET)
+    if (cov.ratio < COVERAGE_TARGET)
       add('R11', 'warning', `Surveillance : ${Math.round(cov.ratio * 100)} % du parc visible depuis les postes (objectif ${Math.round(COVERAGE_TARGET * 100)} %), ${cov.blind.length} module(s) hors de vue ou dans un angle mort.`, cov.blind);
   }
-  const stats = computeStats(project, graph);
   // R16 modules qui ne doivent pas se suivre : postes de surveillance rapprochés, tours enchaînées
   for (const [a, b] of crowdedWatches(mods))
-    add('R16', 'warning', `Postes de surveillance trop rapprochés (moins de ${MIN_WATCH_SPACING} m) : un seul suffit, répartissez-les autour du parc.`, [a, b]);
+    add('R16', 'warning', `Postes de surveillance trop rapprochés (moins de ${MIN_WATCH_SPACING_SMALL} m) : répartissez-les autour du parc pour couvrir la plus grande zone.`, [a, b]);
   for (const l of graph.links) {
     const a = spec(byUid.get(l.a)!.type),
       b = spec(byUid.get(l.b)!.type);
