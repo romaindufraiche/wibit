@@ -243,7 +243,7 @@ export function renderInspector(store: Store, hd: InspectorHandlers) {
   if (!sel.length) return;
   if (sel.length > 1) {
     const price = sel.reduce((a, m) => a + spec(m.type).price, 0);
-    el.innerHTML = `<div class="insp-head"><div><b>${sel.length} modules</b><div class="desc">${eur(price)} HT</div></div></div>`;
+    el.innerHTML = `<div class="insp-head"><div><b>${sel.length} modules sélectionnés</b><div class="desc">${eur(price)} HT · glissez l'un d'eux pour tout déplacer, Suppr pour tout supprimer</div></div></div>`;
   } else {
     const m = sel[0];
     const s = spec(m.type);

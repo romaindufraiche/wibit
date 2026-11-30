@@ -2393,3 +2393,8 @@ body.flag-mode .viewport canvas {
 .brand{cursor:pointer;transition:opacity .15s}
 .brand:hover{opacity:.85}
 .brand:focus-visible{outline:2px solid #d4e000;outline-offset:2px}
+
+/* cadre de sélection et outil Main */
+.marquee{position:fixed;z-index:40;pointer-events:none;border:1.5px solid #c8d400;background:rgba(200,212,0,.14);border-radius:3px}
+body.hand-mode #viewport canvas{cursor:grab}
+body.hand-mode #viewport canvas:active{cursor:grabbing}

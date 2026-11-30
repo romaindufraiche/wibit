@@ -89,6 +89,9 @@ export class Viewport {
   private flagKey = '';
   /** Outil drapeau : le clic pose le départ du parc. */
   flagMode = false;
+  /** Outil Main : le glisser gauche fait tourner la vue (sinon, glisser dans le vide trace un cadre de sélection). */
+  handMode = false;
+  private marquee: { x0: number; y0: number; el: HTMLDivElement; additive: boolean; base: string[] } | null = null;
   onFlag?: (x: number, z: number) => void;
   private decorObjs = new Map<string, { type: string; root: THREE.Group; ring: THREE.LineLoop }>();
   /** Modèles 3D réalistes (GLB) quand ils existent, sinon rendu procédural. */
@@ -519,6 +522,21 @@ export class Viewport {
     return this.raycaster.ray.intersectPlane(this.ground, p) ? p : null;
   }
 
+  /** Modules dont le centre, projeté à l'écran, tombe dans le rectangle (coordonnées de la fenêtre). */
+  private modulesInRect(x: number, y: number, w: number, h: number): string[] {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3();
+    return this.store.project.modules
+      .filter((m) => {
+        v.set(m.x, 0.3, m.z).project(this.camera);
+        if (v.z > 1) return false;
+        const sx = r.left + ((v.x + 1) / 2) * r.width,
+          sy = r.top + ((1 - v.y) / 2) * r.height;
+        return sx >= x && sx <= x + w && sy >= y && sy <= y + h;
+      })
+      .map((m) => m.uid);
+  }
+
   private pick(e: { clientX: number; clientY: number }): string | null {
     this.raycaster.setFromCamera(this.ndc(e), this.camera);
     const targets = [...this.objs.values()].map((o) => o.model);
@@ -554,6 +572,7 @@ export class Viewport {
         }
       }
       if (e.button !== 0) return;
+      if (this.handMode) return; // la caméra (OrbitControls) gère le glisser
       if (this.flagMode) {
         const p = this.groundPoint(e);
         if (p) this.onFlag?.(p.x, p.z);
@@ -581,7 +600,16 @@ export class Viewport {
           this.controls.enabled = false;
           el.setPointerCapture(e.pointerId);
           this.decorDrag = { uid: item.uid, start, orig: { x: item.x, z: item.z }, moved: false };
+          return;
         }
+        // glisser dans le vide : cadre de sélection (Maj : ajoute à la sélection)
+        this.controls.enabled = false;
+        el.setPointerCapture(e.pointerId);
+        const box = document.createElement('div');
+        box.className = 'marquee';
+        box.hidden = true;
+        document.body.appendChild(box);
+        this.marquee = { x0: e.clientX, y0: e.clientY, el: box, additive: e.shiftKey, base: [...this.store.selection] };
         return;
       }
       this.selectDecor(null);
@@ -598,6 +626,19 @@ export class Viewport {
       this.drag = { start, orig, moved: false, anchor: uid };
     });
     el.addEventListener('pointermove', (e) => {
+      if (this.marquee) {
+        const m = this.marquee;
+        const x = Math.min(m.x0, e.clientX),
+          y = Math.min(m.y0, e.clientY),
+          w = Math.abs(e.clientX - m.x0),
+          h = Math.abs(e.clientY - m.y0);
+        if (w < 4 && h < 4) return;
+        Object.assign(m.el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+        m.el.hidden = false;
+        const ids = this.modulesInRect(x, y, w, h);
+        this.store.select(m.additive ? [...new Set([...m.base, ...ids])] : ids);
+        return;
+      }
       if (this.shoreDrag) {
         const p = this.groundPoint(e);
         if (!p) return;
@@ -671,6 +712,18 @@ export class Viewport {
       }
     });
     const end = (e: PointerEvent) => {
+      if (this.marquee) {
+        const m = this.marquee;
+        this.marquee = null;
+        m.el.remove();
+        this.controls.enabled = true;
+        if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+        if (!m.el.hidden) {
+          this.downAt = null;
+          return;
+        }
+        // simple clic dans le vide : comportement habituel (désélection, clic sur la plage)
+      }
       if (this.shoreDrag) {
         this.shoreDrag = null;
         this.controls.enabled = true;

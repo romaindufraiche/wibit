@@ -4,6 +4,7 @@ const F = 'fill="currentColor" fill-opacity="0.22" stroke="none"';
 const S = 'fill="currentColor" stroke="none"';
 
 const P: Record<string, string> = {
+  hand: `<path d="M8 12V5.5a1.5 1.5 0 013 0V11M11 10.5V4a1.5 1.5 0 013 0v6.5M14 10.5V5.5a1.5 1.5 0 013 0V13c0 4.5-2.5 7.5-6.5 7.5-2.6 0-4-1.2-5.4-3.4L3.4 14a1.5 1.5 0 012.5-1.6L8 15"/>`,
   cursor: `<path d="M5 3.5l13.5 6.2-5.6 1.8-1.9 5.8z" ${S}/><path d="M13 13l5.5 5.5"/>`,
   pen: `<path d="M4 20l1.2-4.6L16.6 4a2 2 0 012.8 0l.6.6a2 2 0 010 2.8L8.6 18.8z" ${F}/><path d="M4 20l1.2-4.6L16.6 4a2 2 0 012.8 0l.6.6a2 2 0 010 2.8L8.6 18.8zM14.5 6l3.5 3.5"/>`,
   shore: `<path d="M2 21v-4c3 0 4-3 7-3s4 3 7 3 4-2 6-2v6z" ${F}/><path d="M2 17c3 0 4-3 7-3s4 3 7 3 4-2 6-2"/><rect x="4" y="5" width="4" height="4" ${S}/><rect x="16" y="3" width="4" height="4" ${S}/><path d="M8 7l8-2"/>`,

@@ -411,7 +411,7 @@ renderThumbnails(MODULES, onThumb);
 
 // ------------------------------------------------ outils & panneaux latéraux
 
-type Tool = 'select' | 'pen' | 'shore' | 'flag';
+type Tool = 'select' | 'hand' | 'pen' | 'shore' | 'flag';
 let tool: Tool = 'select';
 let flyout: string | null = null;
 let parksTab: 'projects' | 'fleet' = 'projects';
@@ -422,7 +422,9 @@ function setTool(t: Tool) {
   viewport.setPenMode(t === 'pen');
   viewport.setShoreEdit(t === 'shore');
   viewport.flagMode = t === 'flag';
+  viewport.handMode = t === 'hand';
   document.body.classList.toggle('flag-mode', t === 'flag');
+  document.body.classList.toggle('hand-mode', t === 'hand');
   shoreBar?.remove();
   shoreBar = null;
   if (t === 'shore') {
@@ -625,7 +627,8 @@ function openFlyout(name: string) {
     el.appendChild(
       h(`<div><h3>Commandes</h3><div class="keys">
         <kbd>Clic</kbd><span>Sélectionner, glisser pour déplacer</span>
-        <kbd>Glisser le vide</kbd><span>Tourner la caméra</span>
+        <kbd>Glisser sur l'eau</kbd><span>Sélectionner une zone (Maj : ajouter)</span>
+        <kbd>H</kbd><span>Main : glisser pour tourner la caméra</span>
         <kbd>Clic droit</kbd><span>Déplacer la vue</span>
         <kbd>Molette</kbd><span>Zoom</span>
         <kbd>C</kbd><span>Catalogue</span>
@@ -659,7 +662,8 @@ function closeFlyout() {
 function refreshRail() {
   const rail = $('#toolrail');
   const items: ([string, string, string, () => void, boolean] | null)[] = [
-    ['cursor', 'Sélection', 'V', () => setTool('select'), tool === 'select'],
+    ['cursor', 'Sélection : clic sur un module, ou glisser sur l’eau pour sélectionner une zone', 'V', () => setTool('select'), tool === 'select'],
+    ['hand', 'Main : déplacer la vue (glisser pour tourner, clic droit pour décaler)', 'H', () => setTool(tool === 'hand' ? 'select' : 'hand'), tool === 'hand'],
     ['pen', 'Stylo — tracer un parcours', 'P', () => setTool(tool === 'pen' ? 'select' : 'pen'), tool === 'pen'],
     ['shore', store.project.site.kind === 'pool' ? 'Remodeler le bassin (forme libre, lagon)' : 'Remodeler le rivage (ou cliquer sur la plage)', 'B', () => setTool(tool === 'shore' ? 'select' : 'shore'), tool === 'shore'],
     ['flag', 'Drapeau de départ : où commence le parc (berge ou pleine eau)', 'D', () => setTool(tool === 'flag' ? 'select' : 'flag'), tool === 'flag'],
@@ -1145,6 +1149,7 @@ window.addEventListener('keydown', (e) => {
   if (/^[1-9]$/.test(k) && recent[Number(k) - 1]) return addModule(recent[Number(k) - 1]);
   if (k === 'c') return closeFlyout(), catalog.toggle();
   if (k === 'v') return setTool('select');
+  if (k === 'h') return setTool(tool === 'hand' ? 'select' : 'hand');
   if (k === 'p') return setTool(tool === 'pen' ? 'select' : 'pen');
   if (k === 'b') return setTool(tool === 'shore' ? 'select' : 'shore');
   if (k === 'd') return setTool(tool === 'flag' ? 'select' : 'flag');
