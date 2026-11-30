@@ -2388,3 +2388,8 @@ body.flag-mode .viewport canvas {
 .save-nudge .sn-text b{font-size:14.5px;color:#003865}
 .save-nudge .sn-actions{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none}
 @keyframes nudge-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* logo cliquable : retour au choix du terrain */
+.brand{cursor:pointer;transition:opacity .15s}
+.brand:hover{opacity:.85}
+.brand:focus-visible{outline:2px solid #d4e000;outline-offset:2px}

@@ -78,6 +78,16 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 document.title = APP_NAME;
 $('#brand-name').textContent = APP_NAME;
 $('.brand-mark').innerHTML = LOGO;
+// le logo ramène au choix du terrain (bac à sable, piscine, vrai terrain) ; le parc affiché reste en place tant qu'on ne choisit rien
+{
+  const brand = $('.brand');
+  brand.setAttribute('role', 'button');
+  brand.tabIndex = 0;
+  brand.title = 'Choisir un terrain : bac à sable, piscine ou vrai terrain';
+  const go = () => openStartDialog();
+  brand.addEventListener('click', go);
+  brand.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), go()));
+}
 
 // ------------------------------------------------ notifications
 
