@@ -4,6 +4,9 @@ const F = 'fill="currentColor" fill-opacity="0.22" stroke="none"';
 const S = 'fill="currentColor" stroke="none"';
 
 const P: Record<string, string> = {
+  calendar: `<rect x="3.5" y="5" width="17" height="15" rx="1.5" ${F}/><rect x="3.5" y="5" width="17" height="15" rx="1.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>`,
+  wrench: '<path d="M14.5 4a5 5 0 00-4.7 6.7L4 16.5 7.5 20l5.8-5.8A5 5 0 0020 9.5l-3 3-3-1-1-3 3-3a5 5 0 00-1.5-.5z"/>',
+  home: `<path d="M3.5 11L12 4l8.5 7v9h-6v-6h-5v6h-6z" ${F}/><path d="M3.5 11L12 4l8.5 7v9h-6v-6h-5v6h-6z"/>`,
   hand: `<path d="M8 12V5.5a1.5 1.5 0 013 0V11M11 10.5V4a1.5 1.5 0 013 0v6.5M14 10.5V5.5a1.5 1.5 0 013 0V13c0 4.5-2.5 7.5-6.5 7.5-2.6 0-4-1.2-5.4-3.4L3.4 14a1.5 1.5 0 012.5-1.6L8 15"/>`,
   cursor: `<path d="M5 3.5l13.5 6.2-5.6 1.8-1.9 5.8z" ${S}/><path d="M13 13l5.5 5.5"/>`,
   pen: `<path d="M4 20l1.2-4.6L16.6 4a2 2 0 012.8 0l.6.6a2 2 0 010 2.8L8.6 18.8z" ${F}/><path d="M4 20l1.2-4.6L16.6 4a2 2 0 012.8 0l.6.6a2 2 0 010 2.8L8.6 18.8zM14.5 6l3.5 3.5"/>`,

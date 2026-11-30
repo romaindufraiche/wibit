@@ -112,7 +112,7 @@ function readBody(req) {
     });
   });
 }
-const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, company: u.company ?? '', phone: u.phone ?? '', role: u.role ?? 'user' });
+const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, company: u.company ?? '', phone: u.phone ?? '', role: u.role ?? 'user', created_at: u.created_at ?? null });
 const validProject = (p) => p && p.version === 1 && Array.isArray(p.modules) && p.site && typeof p.name === 'string';
 const cleanStats = (s) => {
   if (!s || typeof s !== 'object') return {};
@@ -292,13 +292,20 @@ async function api(store, req, res, path) {
     await store.addEvents([{ user_id: uid, park_id: park.id, type: 'save' }]);
     return send(res, 201, { park });
   }
-  let m = path.match(/^\/api\/parks\/(\d+)(\/quote-request)?$/);
+  let m = path.match(/^\/api\/parks\/(\d+)(\/quote-request|\/duplicate)?$/);
   if (m) {
     const pid = Number(m[1]);
     const p = await store.getPark(pid);
     const isAdmin = user.role === 'admin';
     if (!p || (p.user_id !== uid && !isAdmin)) return send(res, 404, { error: 'Parc introuvable.' });
-    if (m[2] && req.method === 'POST') {
+    // copie d'un projet (espace client)
+    if (m[2] === '/duplicate' && req.method === 'POST') {
+      const name = `${p.name} (copie)`.slice(0, 120);
+      const park = await store.createPark(uid, { name, data: { ...p.data, name }, stats: p.stats ?? {} });
+      await store.addEvents([{ user_id: uid, park_id: park.id, type: 'save' }]);
+      return send(res, 201, { park });
+    }
+    if (m[2] === '/quote-request' && req.method === 'POST') {
       const { message } = await readBody(req);
       const quote = { ...(p.quote ?? {}), requested_at: new Date().toISOString(), message: str(message, 2000) };
       const park = await store.updatePark(pid, { status: p.status === 'draft' ? 'quote_requested' : p.status, quote });
@@ -311,6 +318,14 @@ async function api(store, req, res, path) {
       if (!validProject(project)) return send(res, 400, { error: 'Projet invalide.' });
       const park = await store.updatePark(pid, { name: project.name.slice(0, 120), data: project, stats: cleanStats(stats) });
       if (p.user_id === uid) await store.addEvents([{ user_id: uid, park_id: pid, type: 'save' }]);
+      return send(res, 200, { park });
+    }
+    // renommage seul (espace client) : le nom du projet est aussi mis à jour dans ses données
+    if (req.method === 'PATCH') {
+      const { name } = await readBody(req);
+      const n = str(name, 120);
+      if (!n) return send(res, 400, { error: 'Nom vide.' });
+      const park = await store.updatePark(pid, { name: n, data: { ...p.data, name: n } });
       return send(res, 200, { park });
     }
     if (req.method === 'DELETE') {
@@ -438,6 +453,7 @@ async function serveStatic(req, res, path) {
   if (!file.startsWith(DIST)) return send(res, 403, { error: 'Interdit' });
   if (path === '/admin' || path === '/admin/') file = join(DIST, 'admin.html');
   if (path === '/catalogue' || path === '/catalogue/') file = join(DIST, 'catalogue.html');
+  if (path === '/compte' || path === '/compte/') file = join(DIST, 'compte.html');
   try {
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
   } catch {

@@ -154,7 +154,7 @@ export async function pgStore(url) {
     },
     deleteUser: (uid) => q('delete from users where id=$1', [uid]),
     listParks: async (uid) =>
-      iso(await q("select id,user_id,name,status,stats,created_at,updated_at,jsonb_array_length(data->'modules') as modules from parks where user_id=$1 order by updated_at desc", [uid])),
+      iso(await q("select id,user_id,name,status,stats,quote,created_at,updated_at,jsonb_array_length(data->'modules') as modules from parks where user_id=$1 order by updated_at desc", [uid])),
     listAllParks: async () => iso(await q("select id,user_id,name,status,stats,quote,created_at,updated_at,jsonb_array_length(data->'modules') as modules from parks")),
     getPark: async (pid) => iso(await q('select * from parks where id=$1', [pid]))[0] ?? null,
     async createPark(uid, p) {

@@ -729,9 +729,11 @@ function toggleAccountMenu(btn: HTMLElement) {
   const u = account.user!;
   accountMenu.innerHTML = `
     <div class="am-head"><span class="avatar">${esc((u.name || u.email).slice(0, 1).toUpperCase())}</span><div><b>${esc(u.name || 'Mon compte')}</b><span>${esc(u.email)}</span></div></div>
-    <button data-m="profile">${icon('user', 17)}Mon profil</button>
-    <button data-m="parks">${icon('folder', 17)}Mes parcs</button>
-    <button data-m="fleet">${icon('package', 17)}Mes modules</button>
+    <a href="/compte#tableau">${icon('home', 17)}Mon espace</a>
+    <a href="/compte#parcs">${icon('folder', 17)}Mes parcs</a>
+    <a href="/compte#modules">${icon('package', 17)}Mes modules</a>
+    <a href="/compte#entretien">${icon('wrench', 17)}Entretien</a>
+    <a href="/compte#profil">${icon('user', 17)}Mon profil</a>
     ${account.isAdmin ? `<a href="/admin">${icon('chart', 17)}Administration</a>` : ''}
     <div class="menu-sep"></div>
     <button data-m="logout">${icon('logout', 17)}Se déconnecter</button>`;
@@ -1313,4 +1315,12 @@ refreshUI();
   refreshUserBtn();
   if (await openParkFromUrl()) return;
   openWorkspace();
+  // depuis l'espace client : /?panel=fleet ouvre les propositions d'agencement avec mes modules
+  if (new URLSearchParams(location.search).get('panel') === 'fleet' && account.loggedIn) {
+    const dlg = document.getElementById('start-dialog') as HTMLDialogElement | null;
+    if (dlg?.open) dlg.close();
+    parksTab = 'fleet';
+    flyout = null;
+    openFlyout('fleet');
+  }
 })();
