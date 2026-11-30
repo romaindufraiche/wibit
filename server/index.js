@@ -243,6 +243,23 @@ async function api(store, req, res, path) {
     await store.updateUser(uid, { last_seen: new Date().toISOString() });
     return send(res, 200, { user: publicUser(user) });
   }
+  // profil : nom, société, téléphone ; changement de mot de passe avec l'actuel
+  if (req.method === 'PUT' && path === '/api/me') {
+    const body = await readBody(req);
+    const patch = {};
+    if ('name' in body) {
+      const name = str(body.name, 120);
+      if (!name) return send(res, 400, { error: 'Le nom est obligatoire.' });
+      patch.name = name;
+    }
+    for (const k of ['company', 'phone']) if (k in body) patch[k] = str(body[k], 120);
+    if (body.newPassword) {
+      if (String(body.newPassword).length < 8) return send(res, 400, { error: 'Le nouveau mot de passe doit faire au moins 8 caractères.' });
+      if (!(await checkPassword(String(body.password ?? ''), user.pass))) return send(res, 400, { error: 'Mot de passe actuel incorrect.' });
+      patch.pass = await hashPassword(String(body.newPassword));
+    }
+    return send(res, 200, { user: publicUser(await store.updateUser(uid, patch)) });
+  }
   if (req.method === 'POST' && path === '/api/events') {
     const { events } = await readBody(req);
     const rows = (Array.isArray(events) ? events : [])

@@ -17,7 +17,7 @@ import { PlayMode } from './scene/play';
 import { LOGO, icon } from './ui/icons';
 import { exportAnchors, printAnchorPlan } from './io/anchorplan';
 import { eur } from './io/export';
-import { fleetFlyout } from './ui/fleet';
+import { fleetFlyout, resetFleet } from './ui/fleet';
 import { account, openAuthDialog, parksFlyout, type ProjectStats } from './ui/account';
 import { initTracking, track } from './io/track';
 import { initAssistant } from './assistant/chat';
@@ -623,6 +623,10 @@ function openFlyout(name: string) {
       el.appendChild(row);
     }
   }
+  if (name === 'profile') {
+    if (!account.loggedIn) return openAuthDialog(afterLogin);
+    el.appendChild(profileFlyout());
+  }
   if (name === 'help') {
     el.appendChild(
       h(`<div><h3>Commandes</h3><div class="keys">
@@ -671,7 +675,6 @@ function refreshRail() {
     ['grid', 'Catalogue', 'C', () => (closeFlyout(), catalog.toggle()), catalog.isOpen()],
     ['layout', store.project.site.kind === 'pool' ? 'Modèles de piscine' : 'Modèles de parcs', '', () => openFlyout('templates'), flyout === 'templates'],
     ['waves', store.project.site.kind === 'pool' ? 'Bassin & public' : "Plan d'eau, public & GPS", '', () => openFlyout('site'), flyout === 'site'],
-    ['cloud', 'Mes parcs & mes modules', '', () => openFlyout('parks'), flyout === 'parks'],
     null,
     ['cube', 'Vue 3D', '', () => viewport.frameAll(false), false],
     ['top', 'Vue de dessus', '', () => viewport.frameAll(true), false],
@@ -715,8 +718,90 @@ const userBtn = h(`<button class="user-btn" data-action="account"></button>`);
 top.appendChild(userBtn);
 function refreshUserBtn() {
   userBtn.innerHTML = account.loggedIn ? `<span class="avatar">${esc((account.user!.name || account.user!.email).slice(0, 1).toUpperCase())}</span>` : `${icon('user', 17)}<span>Connexion</span>`;
-  userBtn.title = account.loggedIn ? `${account.user!.email} — Mes parcs` : 'Se connecter / créer un compte';
+  userBtn.title = account.loggedIn ? `${account.user!.email} — mon compte` : 'Se connecter / créer un compte';
 }
+// ------------------------------------------------ menu du compte (icône en haut à droite)
+
+const accountMenu = h(`<div class="menu glass account-menu" hidden></div>`);
+document.body.appendChild(accountMenu);
+function toggleAccountMenu(btn: HTMLElement) {
+  if (!accountMenu.hidden) return void (accountMenu.hidden = true);
+  const u = account.user!;
+  accountMenu.innerHTML = `
+    <div class="am-head"><span class="avatar">${esc((u.name || u.email).slice(0, 1).toUpperCase())}</span><div><b>${esc(u.name || 'Mon compte')}</b><span>${esc(u.email)}</span></div></div>
+    <button data-m="profile">${icon('user', 17)}Mon profil</button>
+    <button data-m="parks">${icon('folder', 17)}Mes parcs</button>
+    <button data-m="fleet">${icon('package', 17)}Mes modules</button>
+    ${account.isAdmin ? `<a href="/admin">${icon('chart', 17)}Administration</a>` : ''}
+    <div class="menu-sep"></div>
+    <button data-m="logout">${icon('logout', 17)}Se déconnecter</button>`;
+  accountMenu.querySelectorAll<HTMLElement>('[data-m]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      accountMenu.hidden = true;
+      const m = b.dataset.m!;
+      if (m === 'logout') {
+        account.logout();
+        resetFleet();
+        refreshUserBtn();
+        closeFlyout();
+        return toast('Déconnecté');
+      }
+      if (m === 'parks') parksTab = 'projects';
+      flyout = null;
+      openFlyout(m === 'fleet' ? 'fleet' : m);
+    };
+  });
+  const r = btn.getBoundingClientRect();
+  accountMenu.style.top = `${r.bottom + 10}px`;
+  accountMenu.style.left = `${Math.min(r.right - 260, window.innerWidth - 270)}px`;
+  accountMenu.hidden = false;
+}
+document.addEventListener('click', (e) => {
+  if (!accountMenu.hidden && !(e.target as HTMLElement).closest('.account-menu, [data-action=account]')) accountMenu.hidden = true;
+});
+
+/** Mon profil : nom, société, téléphone, mot de passe. */
+function profileFlyout(): HTMLElement {
+  const u = account.user!;
+  const el = h(`<div class="profile">
+    <h3>Mon profil</h3>
+    <div class="fields">
+      <label class="field full">E-mail<input value="${esc(u.email)}" disabled></label>
+      <label class="field full">Nom<input data-k="name" value="${esc(u.name ?? '')}" autocomplete="name"></label>
+      <label class="field full">Société / site<input data-k="company" value="${esc(u.company ?? '')}" placeholder="Base nautique, camping…" autocomplete="organization"></label>
+      <label class="field full">Téléphone<input data-k="phone" type="tel" value="${esc(u.phone ?? '')}" autocomplete="tel"></label>
+    </div>
+    <div class="btn-row"><button class="btn primary" data-a="save">Enregistrer</button></div>
+    <h3 style="margin-top:22px">Mot de passe</h3>
+    <div class="fields">
+      <label class="field full">Mot de passe actuel<input data-k="password" type="password" autocomplete="current-password"></label>
+      <label class="field full">Nouveau mot de passe<input data-k="newPassword" type="password" minlength="8" autocomplete="new-password" placeholder="8 caractères minimum"></label>
+    </div>
+    <div class="btn-row"><button class="btn" data-a="pw">Changer le mot de passe</button></div>
+  </div>`);
+  const v = (k: string) => el.querySelector<HTMLInputElement>(`[data-k=${k}]`)!.value;
+  el.querySelector<HTMLElement>('[data-a=save]')!.onclick = async () => {
+    try {
+      await account.updateProfile({ name: v('name').trim(), company: v('company').trim(), phone: v('phone').trim() });
+      refreshUserBtn();
+      toast('Profil enregistré');
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  el.querySelector<HTMLElement>('[data-a=pw]')!.onclick = async () => {
+    try {
+      await account.updateProfile({ password: v('password'), newPassword: v('newPassword') });
+      el.querySelectorAll<HTMLInputElement>('input[type=password]').forEach((i) => (i.value = ''));
+      toast('Mot de passe changé');
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  return el;
+}
+
 function afterLogin() {
   refreshUserBtn();
   toast(`Connecté : ${account.user!.email}`);
@@ -1059,7 +1144,7 @@ const actions: Record<string, (btn: HTMLElement) => void> = {
     }
     askAccount('save');
   },
-  account: () => (account.loggedIn ? openFlyout('parks') : openAuthDialog(afterLogin)),
+  account: (btn) => (account.loggedIn ? toggleAccountMenu(btn) : openAuthDialog(afterLogin)),
   'export-menu': (btn) => {
     const r = btn.getBoundingClientRect();
     exportMenu.style.top = `${r.bottom + 10}px`;

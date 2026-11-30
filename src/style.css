@@ -2398,3 +2398,13 @@ body.flag-mode .viewport canvas {
 .marquee{position:fixed;z-index:40;pointer-events:none;border:1.5px solid #c8d400;background:rgba(200,212,0,.14);border-radius:3px}
 body.hand-mode #viewport canvas{cursor:grab}
 body.hand-mode #viewport canvas:active{cursor:grabbing}
+
+/* menu du compte */
+.account-menu{min-width:260px}
+.account-menu a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:4px;font-weight:600;color:var(--ink);text-decoration:none}
+.account-menu a .ico{color:var(--navy)}
+.account-menu a:hover{background:var(--sky)}
+.account-menu .am-head{display:flex;align-items:center;gap:10px;padding:10px 10px 12px;margin-bottom:4px;border-bottom:1px solid var(--line-soft)}
+.account-menu .am-head div{display:flex;flex-direction:column;min-width:0}
+.account-menu .am-head span:not(.avatar){font-size:12px;color:var(--muted,#64748b);overflow:hidden;text-overflow:ellipsis}
+.account-menu .menu-sep{height:1px;background:var(--line-soft);margin:4px 0}

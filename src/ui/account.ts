@@ -112,6 +112,12 @@ export const account = {
     write(USER_KEY, JSON.stringify(r.user));
   },
 
+  async updateProfile(patch: { name?: string; company?: string; phone?: string; password?: string; newPassword?: string }) {
+    const r = await this.call<{ user: User }>('PUT', '/me', patch);
+    this.user = r.user;
+    write(USER_KEY, JSON.stringify(r.user));
+  },
+
   logout() {
     this.token = null;
     this.user = null;
