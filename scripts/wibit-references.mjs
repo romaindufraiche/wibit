@@ -20,7 +20,7 @@ const decode = (s) =>
     .trim();
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-const html = await (await fetch(PAGE, { headers: { 'user-agent': 'Mozilla/5.0 (Parkcraft references)' } })).text();
+const html = await (await fetch(PAGE, { headers: { 'user-agent': 'Mozilla/5.0 (My Park references)' } })).text();
 
 // fiches dans l'ordre de la page : images du carrousel, puis titre, puis caractéristiques
 const re = /<img[^>]+src="(https:\/\/www\.wibitsports\.com\/wp-content\/uploads\/[^"]+)"|<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>|Dimensions:\s*([^<]+)|Height:\s*([^<]+)|Min\. Water Depth:\s*([^<]+)/g;

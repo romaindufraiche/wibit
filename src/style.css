@@ -2408,3 +2408,6 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
 .account-menu .am-head div{display:flex;flex-direction:column;min-width:0}
 .account-menu .am-head span:not(.avatar){font-size:12px;color:var(--muted,#64748b);overflow:hidden;text-overflow:ellipsis}
 .account-menu .menu-sep{height:1px;background:var(--line-soft);margin:4px 0}
+
+/* nom de la solution : My Park + client */
+.brand-client{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:var(--lime,#c8d400);color:var(--navy,#003865);font-size:11px;font-weight:800;letter-spacing:.06em;vertical-align:2px}

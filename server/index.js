@@ -1,4 +1,4 @@
-// Serveur Parkcraft : fichiers statiques (dist/) + API comptes, parcs, activité et administration.
+// Serveur My Park CDLD : fichiers statiques (dist/) + API comptes, parcs, activité et administration.
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
@@ -506,4 +506,4 @@ createServer(async (req, res) => {
     if (!e.status) console.error(e);
     send(res, e.status ?? 500, { error: e.status ? e.message : 'Erreur serveur.' });
   }
-}).listen(PORT, () => console.log(`Parkcraft sur http://localhost:${PORT} (stockage : ${store.kind}, admins : ${[...ADMIN_EMAILS].join(', ') || 'aucun'})`));
+}).listen(PORT, () => console.log(`My Park CDLD sur http://localhost:${PORT} (stockage : ${store.kind}, admins : ${[...ADMIN_EMAILS].join(', ') || 'aucun'})`));

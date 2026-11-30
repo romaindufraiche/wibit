@@ -2,7 +2,7 @@
 // d'eau (Overpass / OpenStreetMap).
 // Tout est mis en cache en mémoire pour ménager les services publics.
 
-const UA = 'Parkcraft/0.1 (configurateur de parcs aquatiques; https://wibit-create.onrender.com)';
+const UA = 'MyPark/0.1 (configurateur de parcs aquatiques; https://wibit-create.onrender.com)';
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 
 class Lru {

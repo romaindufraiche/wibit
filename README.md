@@ -1,4 +1,4 @@
-# Parkcraft — configurateur 3D de parcs aquatiques gonflables (MVP)
+# My Park CDLD — configurateur 3D de parcs aquatiques gonflables (MVP)
 
 > Nom de travail neutre (défini dans `src/brand.ts`), pas une appellation officielle de la marque.
 

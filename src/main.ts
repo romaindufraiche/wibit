@@ -1,4 +1,4 @@
-import { APP_NAME } from './brand';
+import { APP_NAME, CLIENT_NAME, PRODUCT_NAME } from './brand';
 import { MODULES, spec } from './catalog/modules';
 import { hasRealModel, loadRealModels } from './models/glb';
 import { attachTo, findSnap, freeSpot } from './core/snap';
@@ -76,7 +76,7 @@ function projectStats(): ProjectStats {
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 document.title = APP_NAME;
-$('#brand-name').textContent = APP_NAME;
+$('#brand-name').innerHTML = `${PRODUCT_NAME} <small class="brand-client">${CLIENT_NAME}</small>`;
 $('.brand-mark').innerHTML = LOGO;
 // le logo ramène au choix du terrain (bac à sable, piscine, vrai terrain) ; le parc affiché reste en place tant qu'on ne choisit rien
 {

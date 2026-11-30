@@ -35,7 +35,7 @@ const shots = new Map<string, string>();
 
 app.innerHTML = `
   <header class="top">
-    <a class="brand" href="/"><span class="mark"></span>Parkcraft</a>
+    <a class="brand" href="/"><span class="mark"></span>My Park <small>CDLD</small></a>
     <div class="title"><h1>Catalogue des modules</h1><p>Rendu produit officiel à gauche, version 3D de l'outil à droite</p></div>
     <div class="actions"><button class="btn" data-a="print">Imprimer / PDF</button><a class="btn primary" href="/">Ouvrir l'outil</a></div>
   </header>
