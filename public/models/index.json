@@ -1,5 +1,10 @@
 {
   "dome": { "file": "dome.glb" },
   "bend": { "file": "bend.glb", "rotY": 180 },
-  "dipbars": { "file": "dipbars.glb" }
+  "dipbars": { "file": "dipbars.glb" },
+  "curve": { "file": "curve.glb", "rotY": 148 },
+  "deck3": { "file": "deck3.glb" },
+  "hop": { "file": "hop.glb" },
+  "wiggleboard": { "file": "wiggleboard.glb" },
+  "triplejump": { "file": "triplejump.glb" }
 }
