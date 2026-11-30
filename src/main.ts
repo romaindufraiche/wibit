@@ -632,6 +632,7 @@ function openFlyout(name: string) {
       h(`<div><h3>Commandes</h3><div class="keys">
         <kbd>Clic</kbd><span>Sélectionner, glisser pour déplacer</span>
         <kbd>Glisser sur l'eau</kbd><span>Sélectionner une zone (Maj : ajouter)</span>
+        <kbd>Clic molette</kbd><span>Tourner la caméra (avec n'importe quel outil)</span>
         <kbd>H</kbd><span>Main : glisser pour tourner la caméra</span>
         <kbd>Clic droit</kbd><span>Déplacer la vue</span>
         <kbd>Molette</kbd><span>Zoom</span>

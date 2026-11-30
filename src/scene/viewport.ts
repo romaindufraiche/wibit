@@ -141,7 +141,8 @@ export class Viewport {
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.5, 3000);
     this.camera.position.set(0, 55, 85);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    // clic de la molette : tourner la vue avec n'importe quel outil (la molette elle-même zoome toujours)
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.04;
     this.controls.minDistance = 4;
@@ -547,6 +548,8 @@ export class Viewport {
   private bindEvents() {
     const el = this.renderer.domElement;
     el.addEventListener('contextmenu', (e) => e.preventDefault());
+    // clic molette : pas de défilement automatique du navigateur, la caméra tourne
+    el.addEventListener('mousedown', (e) => e.button === 1 && e.preventDefault());
     el.addEventListener('pointerdown', (e) => {
       this.downAt = { x: e.clientX, y: e.clientY };
       if (this.shoreEdit) {
