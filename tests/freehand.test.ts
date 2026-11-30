@@ -115,3 +115,40 @@ describe('stylo : construction', () => {
     expect(r2?.extended).toBe(true);
   });
 });
+
+describe('stylo : épingles et demi-tours', () => {
+  // aller sur 40 m, demi-tour serré (3 m), retour sur 20 m
+  function hairpin(): Vec2[] {
+    const p: Vec2[] = [];
+    for (let i = 0; i <= 40; i++) p.push({ x: -30 + i + shake(i, 0.3), z: 20 + shake(i, 0.3) });
+    for (let i = 1; i <= 3; i++) p.push({ x: 10, z: 20 - i * 3 });
+    for (let i = 1; i <= 20; i++) p.push({ x: 10 - i + shake(i, 0.3), z: 11 + shake(i, 0.3) });
+    return p;
+  }
+  // zigzag à angles aigus
+  function zigzag(): Vec2[] {
+    const p: Vec2[] = [];
+    for (let i = 0; i <= 25; i++) p.push({ x: -35 + i, z: 25 });
+    for (let i = 1; i <= 20; i++) p.push({ x: -10 - i * 0.7, z: 25 - i * 0.9 });
+    for (let i = 1; i <= 30; i++) p.push({ x: -24 + i, z: 7 });
+    return p;
+  }
+  it('le demi-tour passe par un toboggan puis une zone de remontée, sans toboggans enchaînés', () => {
+    expect(planStroke(zigzag())!.legs.some((l) => l.transfer)).toBe(true);
+    for (const [shape, zig] of [[hairpin(), false], [zigzag(), true]] as const) {
+      const r = followStroke(site, [], shape, params('epingle'))!;
+      expect(r).not.toBeNull();
+      expect(r.coverage).toBeGreaterThan(0.6);
+      expect(errors(r.modules)).toEqual([]);
+      const roles = r.modules.map((m) => spec(m.type).role);
+      if (zig) {
+        // zigzag : deux angles aigus → deux toboggans de changement + la fin, chacun suivi d'une remontée
+        expect(roles.filter((x) => x === 'terminal').length).toBeGreaterThanOrEqual(2);
+        expect(roles.filter((x) => x === 'entry').length).toBeGreaterThanOrEqual(2);
+      }
+      // chaque îlot (séparé par un toboggan) a son accès ; aucun module isolé
+      const g = buildGraph(r.modules);
+      for (const comp of components(r.modules, g)) expect(comp.length).toBeGreaterThan(1);
+    }
+  });
+});

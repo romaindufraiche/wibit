@@ -1,5 +1,5 @@
 import { spec } from '../catalog/modules';
-import { angleOf, rotate } from '../core/geometry';
+import { angleOf, moduleOBB, obbCorners, rotate } from '../core/geometry';
 import type { ModuleSpec, Placed, PortSpec, Site, Vec2 } from '../core/types';
 import { RULES } from '../rules/validate';
 import { Builder, type GenParams, type OpenPort } from './generator';
@@ -96,6 +96,11 @@ export interface Leg {
   /** Point visé en fin de segment (sommet du virage). */
   end: Vec2;
   turn: number;
+  /**
+   * Virage trop serré pour un module de virage (demi-tour, épingle) : le parcours se termine par un
+   * toboggan, les baigneurs nagent jusqu'à une zone de remontée posée dans la nouvelle direction.
+   */
+  transfer?: boolean;
 }
 
 export interface StrokePlan {
@@ -164,17 +169,17 @@ export function planStroke(raw: Vec2[]): StrokePlan | null {
   legs.push({ heading, end: key[1], turn: 0 });
   for (let i = 1; i < key.length - 1; i++) {
     const want = unit(key[i], key[i + 1]);
-    let t = signedTurn(heading, want);
-    // au-delà de 112° : on fait d'abord 90°, le reste sera rattrapé au segment suivant
-    const snapped = Math.abs(t) < 22.5 ? 0 : Math.sign(t) * Math.min(90, Math.round(Math.abs(t) / 45) * 45);
+    const t = signedTurn(heading, want);
+    // virages arrondis à 45° près ; au-delà de 112° (épingle, demi-tour) : toboggan puis remontée
+    const snapped = Math.abs(t) < 22.5 ? 0 : Math.sign(t) * Math.min(180, Math.round(Math.abs(t) / 45) * 45);
     if (snapped === 0) {
       legs[legs.length - 1].end = key[i + 1]; // même direction : on prolonge
       continue;
     }
     legs[legs.length - 1].turn = snapped;
+    if (Math.abs(snapped) > 90) legs[legs.length - 1].transfer = true;
     heading = turnHeading(heading, snapped);
     legs.push({ heading, end: key[i + 1], turn: 0 });
-    t -= snapped;
   }
   // deux virages de 45° dans le même sens, rapprochés : un seul virage de 90° (arc serré)
   for (let i = 0; i < legs.length - 2; i++) {
@@ -293,6 +298,70 @@ function fillLeg(b: Builder, st: BuildState, heading: Vec2, room: () => number) 
   }
 }
 
+/** Petits modules de fin pour un changement de direction (les grands toboggans restent des fins de parcours). */
+const TRANSFER_SLIDES = ['slope', 'takeoff', 'springboard', 'endrise', 'slide-end'];
+/** Accès d'où l'on remonte sur le parcours après la glissade. */
+const REENTRY = ['base-sus', 'step6', 'step', 'base'];
+/** Au moins 3 modules entre deux changements par toboggan, et 3 au plus par tracé : jamais de toboggans enchaînés. */
+const TRANSFER_SPACING = 3;
+const TRANSFER_MAX = 3;
+
+/**
+ * Changement de direction impossible avec un module de virage : le segment se termine par un toboggan
+ * (ou une rampe de saut) ; une zone de remontée (Base SUS, Step…) est posée au-delà de la zone de glisse,
+ * orientée vers la direction suivante. Les règles restent appliquées : zone de glisse dégagée, écart
+ * anti-coincement, profondeur, transition de hauteur avant le toboggan.
+ */
+function transfer(b: Builder, st: BuildState, heading: Vec2, next: Vec2): boolean {
+  const mark = b.mods.length;
+  if (st.prev.role === 'terminal') return false;
+  const slides = b.rng
+    .weightedOrder(b.terminalCandidates().filter((c) => TRANSFER_SLIDES.includes(c.item) || (spec(c.item).H <= 2 && spec(c.item).L <= 5)))
+    .filter((t) => spec(t).zones.length && !((st.prev.role === 'obstacle' || st.prev.role === 'tower') && Math.abs(st.prev.H - spec(t).H) >= RULES.maxHeightStep));
+  const perp = { x: -heading.z, z: heading.x };
+  for (const t of slides.slice(0, 5)) {
+    const pl = b.attach(t, st.cur);
+    if (!pl) continue;
+    // bout de la zone de glisse, dans l'axe du parcours
+    const zs = b.zones.filter((z) => z.owner === pl.uid);
+    const pts = zs.flatMap((z) => obbCorners(z.o));
+    if (!pts.length) {
+      b.truncate(mark);
+      continue;
+    }
+    const c = { x: pts.reduce((a, p) => a + p.x, 0) / pts.length, z: pts.reduce((a, p) => a + p.z, 0) / pts.length };
+    const reach = Math.max(...pts.map((p) => dot({ x: p.x - c.x, z: p.z - c.z }, heading)));
+    const far = { x: c.x + heading.x * reach, z: c.z + heading.z * reach };
+    for (const type of REENTRY) {
+      if (!b.canUse(type)) continue;
+      const s = spec(type);
+      const out = s.ports.find((pp) => pp.id === 'b') ?? s.ports[0];
+      if (!out) continue;
+      const rot = angleOf(next.x, next.z) - angleOf(out.dx, out.dz);
+      // demi-longueur du module dans l'axe d'arrivée des baigneurs
+      const ext = Math.max(...obbCorners(moduleOBB({ x: 0, z: 0, rot }, s)).map((p) => dot(p, heading)));
+      // la remontée se décale du côté où repart le parcours
+      const side = Math.sign(dot(next, perp)) || 0;
+      for (const gap of [RULES.minGap + 0.2, 2.5, 3.5, 5])
+        for (const lat of [side * 1.5, 0, side * 3, -side * 1.5]) {
+          const tf = { x: far.x + heading.x * (gap + ext) + perp.x * lat, z: far.z + heading.z * (gap + ext) + perp.z * lat, rot };
+          if (!b.fits(s, tf, null)) continue;
+          const placed = b.place(type, tf);
+          const port = b.portsOf(placed.uid).find((pp) => pp.dx * next.x + pp.dz * next.z > 0.98);
+          if (!port) continue;
+          st.cur = port;
+          st.prev = s;
+          st.run = 0;
+          st.expert = 0;
+          return true;
+        }
+    }
+    b.truncate(mark);
+  }
+  b.truncate(mark);
+  return false;
+}
+
 function attemptPath(b: Builder, plan: StrokePlan, existingStart: OpenPort | null): { progress: number } {
   const h0 = plan.legs[0].heading;
   let cur = existingStart;
@@ -315,6 +384,9 @@ function attemptPath(b: Builder, plan: StrokePlan, existingStart: OpenPort | nul
   if (!cur) return { progress: 0 };
   const st: BuildState = { cur, prev: spec(b.mods.find((m) => m.uid === cur!.uid)!.type), run: 0, expert: 0 };
   let progress = 0;
+  let transfers = 0;
+  let lastTransfer = -Infinity;
+  const canTransfer = () => transfers < TRANSFER_MAX && b.mods.length - lastTransfer >= TRANSFER_SPACING;
   for (let k = 0; k < plan.legs.length; k++) {
     const leg = plan.legs[k];
     const last = k === plan.legs.length - 1;
@@ -322,7 +394,7 @@ function attemptPath(b: Builder, plan: StrokePlan, existingStart: OpenPort | nul
     let turnType: string | null = null;
     let aIn = 0;
     let turnIn: PortSpec | null = null;
-    if (!last && leg.turn) {
+    if (!last && leg.turn && !leg.transfer) {
       const arcLike = (plan.legs[k + 1]?.turn ?? 0) === leg.turn || (plan.legs[k - 1]?.turn ?? 0) === leg.turn;
       for (const t of turnModules(b, Math.abs(leg.turn), arcLike)) {
         const s = spec(t);
@@ -337,14 +409,14 @@ function attemptPath(b: Builder, plan: StrokePlan, existingStart: OpenPort | nul
         if (turnType) break;
       }
     }
-    const endRoom = last ? 3 : aIn; // le dernier segment garde la place d'un module de fin
+    const endRoom = last ? 3 : leg.transfer ? 0 : aIn; // le dernier segment garde la place d'un module de fin
     fillLeg(b, st, leg.heading, () => dot({ x: leg.end.x - st.cur.x, z: leg.end.z - st.cur.z }, leg.heading) - endRoom);
     progress = Math.max(progress, k / plan.legs.length);
-    if (last || !turnType || !turnIn) break;
+    if (last) break;
     // le virage : sortie orientée exactement selon le cap suivant
     const nextHeading = plan.legs[k + 1].heading;
     let turned = false;
-    for (const t of [turnType, ...turnModules(b, Math.abs(leg.turn), false).filter((x) => x !== turnType)].slice(0, 6)) {
+    for (const t of turnType && turnIn ? [turnType, ...turnModules(b, Math.abs(leg.turn), false).filter((x) => x !== turnType)].slice(0, 6) : []) {
       const pl = b.attach(t, st.cur, nextHeading);
       if (!pl) continue;
       const next = b.portsOf(pl.uid).find((pp) => pp.dx * nextHeading.x + pp.dz * nextHeading.z > 0.98);
@@ -355,6 +427,12 @@ function attemptPath(b: Builder, plan: StrokePlan, existingStart: OpenPort | nul
       st.expert = 0;
       turned = true;
       break;
+    }
+    // virage impossible (épingle, place insuffisante) : toboggan puis remontée dans la nouvelle direction
+    if (!turned && canTransfer() && transfer(b, st, leg.heading, nextHeading)) {
+      turned = true;
+      transfers++;
+      lastTransfer = b.mods.length;
     }
     if (!turned) break;
     progress = (k + 1) / plan.legs.length;
