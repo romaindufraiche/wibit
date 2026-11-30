@@ -618,7 +618,7 @@ export class Builder {
    * surface ; à couverture égale, le plus loin possible des autres postes. Jamais accrochés à un autre
    * poste ni à moins de 12 m : pas de postes en enfilade.
    */
-  placeWatch(forCapacity = this.cap) {
+  placeWatch(forCapacity = this.cap, allowStandalone = true) {
     const needed = Math.max(1, Math.ceil(forCapacity / RULES.usersPerWatch));
     const types = this.allowed
       .filter((s) => s.role === 'watch' && s.ports.length > 0 && s.id !== 'watcharound' && s.category === 'watch')
@@ -660,7 +660,7 @@ export class Builder {
         }
       if (!best) {
         // plus de point d'accroche utilisable : poste autonome ancré dans l'eau, là où il voit le plus
-        if (!this.placeStandaloneWatch(watches, cov.ratio, spread)) break;
+        if (!allowStandalone || !this.placeStandaloneWatch(watches, cov.ratio, spread)) break;
         continue;
       }
       // la couverture ne progresse plus et la capacité est déjà surveillée : inutile d'en rajouter
@@ -671,7 +671,7 @@ export class Builder {
 
   /** Poste de surveillance autonome (WatchSpot, WatchRaft…) posé au bord du parc, là où il couvre le plus. */
   private placeStandaloneWatch(watches: Placed[], current: number, spread: (x: number, z: number) => number): boolean {
-    const types = this.allowed.filter((s) => s.role === 'watch' && s.category === 'watch' && ['watchspot', 'watchraft'].includes(s.id)).map((s) => s.id);
+    const types = this.allowed.filter((s) => s.role === 'watch' && s.category === 'watch' && ['watchspot', 'watchraft'].includes(s.id) && this.canUse(s.id)).map((s) => s.id);
     if (!types.length) return false;
     let best: { type: string; tf: { x: number; z: number; rot: number }; score: number } | null = null;
     for (const m of this.mods) {

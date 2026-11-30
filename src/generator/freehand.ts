@@ -501,7 +501,8 @@ function attemptLoop(b: Builder, plan: StrokePlan): { progress: number } {
 
 /** Postes de surveillance complétés seulement si le tracé fait passer la couverture sous 90 %. */
 function watchForNew(b: Builder, _from: number) {
-  if (coverage(b.mods).ratio < COVERAGE_TARGET) b.placeWatch();
+  // le tracé reste d'un seul tenant : pas de poste autonome isolé dans l'eau
+  if (coverage(b.mods).ratio < COVERAGE_TARGET) b.placeWatch(b.cap, false);
 }
 
 export interface StrokeResult {
