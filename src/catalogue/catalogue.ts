@@ -1,16 +1,16 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import REFS from '../catalog/references.json';
 import { CATEGORY_LABELS, MODULES, applyOverrides } from '../catalog/modules';
 import type { Category, ModuleSpec } from '../core/types';
 import { buildModel } from '../models/builders';
 import { hasRealModel, loadRealModels, realModel } from '../models/glb';
 import { isHandmade } from '../models/handmade';
+import { openModuleSheet } from '../ui/moduleSheet';
 
 /*
  * Catalogue 2D / 3D : pour chaque module, le rendu produit officiel (wibitsports.com) à côté de
  * sa version 3D dans l'outil (reconstruction GLB si elle existe, sinon modèle procédural),
- * avec les dimensions officielles et celles du catalogue. Un clic ouvre la 3D en rotation libre.
+ * avec les dimensions officielles et celles du catalogue. Un clic ouvre la fiche du module, 3D manipulable.
  */
 
 interface Ref {
@@ -128,59 +128,6 @@ function renderShots(onDone: () => void) {
   setTimeout(step, 30);
 }
 
-// ---------------------------------------------------------------- visionneuse 3D
-
-const dlg = document.getElementById('viewer') as HTMLDialogElement;
-function openViewer(s: ModuleSpec) {
-  const r = refs[s.id];
-  dlg.innerHTML = `<div class="v-head"><b>${esc(s.name)}</b><span>Glisser pour tourner · molette pour zoomer</span><button class="btn" data-a="close">Fermer</button></div>
-    <div class="v-body"><div class="v-2d">${r?.render ? `<img src="${esc(webp(r.render))}" alt="" referrerpolicy="no-referrer">` : ''}</div><div class="v-3d"></div></div>`;
-  dlg.showModal();
-  const host = dlg.querySelector<HTMLElement>('.v-3d')!;
-  const w = host.clientWidth || 600,
-    h = host.clientHeight || 420;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.setSize(w, h);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  host.appendChild(renderer.domElement);
-  const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x446688, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-  sun.position.set(5, 10, 7);
-  scene.add(sun);
-  const m = model(s);
-  scene.add(m);
-  const box = new THREE.Box3().setFromObject(m);
-  const c = box.getCenter(new THREE.Vector3());
-  const size = box.getSize(new THREE.Vector3());
-  const rad = Math.max(size.x, size.y, size.z) * 0.9 + 0.5;
-  const camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 500);
-  camera.position.set(c.x + rad * 1.2, c.y + rad * 0.8, c.z + rad * 1.5);
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.copy(c);
-  controls.autoRotate = true;
-  controls.autoRotateSpeed = 1.5;
-  controls.enableDamping = true;
-  let raf = 0;
-  const loop = () => {
-    controls.update();
-    renderer.render(scene, camera);
-    raf = requestAnimationFrame(loop);
-  };
-  loop();
-  const close = () => {
-    cancelAnimationFrame(raf);
-    renderer.dispose();
-    dlg.close();
-  };
-  dlg.querySelector<HTMLElement>('[data-a=close]')!.onclick = close;
-  dlg.oncancel = (e) => {
-    e.preventDefault();
-    close();
-  };
-}
-
 // ---------------------------------------------------------------- interactions
 
 app.querySelector<HTMLInputElement>('[data-k=q]')!.oninput = (e) => {
@@ -196,10 +143,12 @@ app.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => {
 });
 app.querySelector<HTMLElement>('[data-a=print]')!.onclick = () => print();
 list.onclick = (e) => {
-  const btn = (e.target as HTMLElement).closest('[data-a=view]');
-  const id = btn?.closest<HTMLElement>('.card')?.dataset.id;
+  // clic n'importe où sur la fiche : la page du module, 3D manipulable
+  const id = (e.target as HTMLElement).closest<HTMLElement>('.card')?.dataset.id;
   const s = id ? MODULES.find((m) => m.id === id) : null;
-  if (s) openViewer(s);
+  const q = query.trim().toLowerCase();
+  const shown = MODULES.filter((m) => (category === 'all' || m.category === category) && (!q || `${m.name} ${refs[m.id]?.article ?? ''}`.toLowerCase().includes(q)));
+  if (s) openModuleSheet(s, { list: shown });
 };
 
 // rendu officiel absent au format WebP : image d'origine

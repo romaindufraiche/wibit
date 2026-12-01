@@ -48,11 +48,20 @@ describe('assistant : demandes directes', () => {
       ['ajoute 2 toboggans', 'add:slide'],
       ['mets un Dome', 'add:dome'],
       ['plus de ceci', 'add:hop'],
+      ['pour 20k en plus quelle nouvelle configuration je peux faire de mon parc ?', 'extend'],
+      ['avec 50 000 € de plus ?', 'extend'],
+      ["j'ai 30 000 euros supplémentaires", 'extend'],
+      ['Pour 20 000 € de plus ?', 'extend'],
+      ['une autre disposition avec les mêmes modules', 'rearrange'],
+      ['réagence mon parc sans rien acheter', 'rearrange'],
     ];
     for (const [t, k] of cases) expect([t, kind(t, 'hop')]).toEqual([t, k]);
   });
   it('les demandes de conception restent au cahier des charges', () => {
     for (const t of ['budget 500 000 €, 200 personnes, parcours chronométré', 'un parc familial pour 80 personnes', 'moins cher', 'plus grand', 'un parc en forme de cercle']) expect([t, parseCommand(t, null)]).toEqual([t, null]);
+    expect(parseCommand('50 personnes de plus', null)).toBeNull();
+    const ext = parseCommand('pour 20k en plus quelle nouvelle configuration ?', null);
+    expect(ext && ext.kind === 'extend' && ext.budget).toBe(20000);
     const b = parseRequest('50 personnes de plus', briefFrom({ ...DEFAULT_PARAMS, capacity: 80 })).brief;
     expect(b.capacity).toBe(130);
   });

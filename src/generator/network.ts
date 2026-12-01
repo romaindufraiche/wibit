@@ -111,9 +111,9 @@ export function tryNetwork(b: Builder, op: OpenPort, capGoal: number): OpenPort 
   const ranked = b.rng
     .shuffle(plans)
     .map((p) => ({ p, d: Math.abs(p.len - target) / target }))
-    .filter((x) => x.d < 0.45)
+    .filter((x) => x.d < (capGoal < 75 ? 0.85 : 0.45))
     .sort((x, y) => x.d - y.d)
-    .slice(0, 10);
+    .slice(0, b.p.stock ? 40 : 10);
   for (const { p } of ranked) {
     b.truncate(mark);
     // variété des longueurs entre carrefours, symétrique entre les deux côtés porteurs

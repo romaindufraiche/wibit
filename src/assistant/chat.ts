@@ -28,6 +28,16 @@ export interface ChatHost {
   run: (cmd: Command) => string[];
   /** Ajoute des modules au parc affiché ; renvoie le nombre ajouté et une remarque éventuelle. */
   addModules: (what: string, count: number) => { added: number; note?: string; summary: string };
+  /** Compte client connecté ? */
+  loggedIn: () => boolean;
+  /** Parcs enregistrés dans le compte (plus récents d'abord). */
+  listParks: () => Promise<{ id: number; name: string; modules: number }[]>;
+  /** Affiche un parc du compte ; renvoie son nom. */
+  loadPark: (id: number) => Promise<string>;
+  /** Ouvre la connexion ; `then` est appelé une fois connecté. */
+  login: (then: () => void) => void;
+  /** Génère un parc aléatoire et l'affiche. */
+  newPark: () => void;
 }
 
 interface Msg {
@@ -46,7 +56,7 @@ const EXAMPLES = [
   'Un parc familial pour 80 personnes avec un grand toboggan',
   'Un petit parc pour enfants, budget 150 000 €',
 ];
-const FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Ajoute un toboggan', 'Corrige les erreurs', 'Moins cher', 'Recevoir mon devis'];
+const FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Pour 20 000 € de plus ?', 'Autre disposition, mêmes modules', 'Ajoute un toboggan', 'Recevoir mon devis'];
 const AUD: Record<Brief['audience'], string> = { kids: 'Enfants', family: 'Familles', sport: 'Sportif (ados / adultes)', mixed: 'Tout public' };
 
 /** Question suivante quand une information clé manque. */
@@ -117,6 +127,68 @@ export function initAssistant(host: ChatHost) {
     scroll();
     return el;
   };
+  /** Réponses rapides qui déclenchent une action (connexion, choix d'un parc…) plutôt qu'un message. */
+  const setActions = (items: [string, () => void | Promise<void>][]) => {
+    chips.innerHTML = '';
+    for (const [label, act] of items) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.onclick = () => void act();
+      chips.appendChild(b);
+    }
+  };
+  /** Demande qui porte sur « mon parc » (budget en plus, autre disposition) : il faut un parc affiché. */
+  async function onMyPark(cmd: Command) {
+    if (host.project().modules.length) {
+      say('assistant', host.run(cmd));
+      host.track('assistant', { action: cmd.kind });
+      setChips(FOLLOW_UPS);
+      return;
+    }
+    const what = cmd.kind === 'extend' ? `ce que vous pouvez faire avec ${eurFmt(cmd.budget)} de plus` : 'une autre disposition avec les mêmes modules';
+    if (!host.loggedIn()) {
+      say('assistant', [`Pour vous montrer ${what}, il me faut votre parc.`, 'Connectez-vous pour retrouver vos parcs enregistrés, ou générez-en un et je pars de celui-là.']);
+      setActions([
+        ['Se connecter', () => host.login(() => void onMyPark(cmd))],
+        ['Générer un parc', () => {
+          host.newPark();
+          void onMyPark(cmd);
+        }],
+      ]);
+      return;
+    }
+    let parks: { id: number; name: string; modules: number }[] = [];
+    try {
+      parks = await host.listParks();
+    } catch {
+      parks = [];
+    }
+    if (!parks.length) {
+      say('assistant', [`Aucun parc n’est affiché et votre compte n’en contient pas encore. Générez-en un, je vous montrerai ensuite ${what}.`]);
+      setActions([['Générer un parc', () => {
+        host.newPark();
+        void onMyPark(cmd);
+      }]]);
+      return;
+    }
+    say('assistant', [`De quel parc parlez-vous ? Voici ceux de votre compte${parks.length > 5 ? ' (les 5 plus récents)' : ''} :`]);
+    setActions(
+      parks.slice(0, 5).map((p): [string, () => Promise<void>] => [
+        `${p.name} · ${p.modules} modules`,
+        async () => {
+          try {
+            const name = await host.loadPark(p.id);
+            say('assistant', `« ${name} » est affiché.`);
+            await onMyPark(cmd);
+          } catch (e) {
+            say('assistant', (e as Error).message);
+          }
+        },
+      ]),
+    );
+  }
+
   const setChips = (items: string[]) => {
     chips.innerHTML = '';
     for (const c of items) {
@@ -241,6 +313,13 @@ export function initAssistant(host: ChatHost) {
     }
     // demandes directes : retirer, remplacer, corriger, vues, exports, enregistrer, renommer, questions
     const cmd = parseCommand(text, host.selectedType());
+    if (cmd && (cmd.kind === 'extend' || cmd.kind === 'rearrange')) {
+      typing.remove();
+      await onMyPark(cmd);
+      busy = false;
+      input.focus();
+      return;
+    }
     const needsPark = cmd && ['remove', 'replace', 'fix'].includes(cmd.kind);
     if (cmd && (!needsPark || host.project().modules.length)) {
       typing.remove();

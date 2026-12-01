@@ -2,7 +2,7 @@ import { MODULES, spec } from '../catalog/modules';
 import { coverage, watchRange } from '../core/surveillance';
 import type { Placed, Project } from '../core/types';
 import { AUDIENCE_LIMITS, computeStats, validate } from '../rules/validate';
-import { eurFmt, norm } from './intent';
+import { NUM, amount, eurFmt, norm } from './intent';
 
 /*
  * Demandes directes à l'assistant, hors cahier des charges : modifier le parc affiché (retirer,
@@ -24,7 +24,11 @@ export type Command =
   | { kind: 'export'; format: 'report' | 'csv' | 'png' | 'json' | 'share' | 'anchors-gpx' | 'anchors-kml' | 'anchors-print' }
   | { kind: 'save' }
   | { kind: 'rename'; name: string }
-  | { kind: 'question'; topic: Topic; module?: string };
+  | { kind: 'question'; topic: Topic; module?: string }
+  /** Agrandir le parc affiché avec un budget supplémentaire (€ HT). */
+  | { kind: 'extend'; budget: number }
+  /** Autre disposition avec exactement les mêmes modules. */
+  | { kind: 'rearrange' };
 
 type Topic = 'price' | 'capacity' | 'count' | 'rules' | 'size' | 'depth' | 'watch' | 'anchors' | 'list' | 'module' | 'expensive' | 'cheap' | 'audience' | 'time';
 
@@ -67,8 +71,29 @@ const countIn = (t: string): number | null => {
   return m ? Number(m[1]) || WORD_NUM[m[1]] || 1 : null;
 };
 
+/**
+ * Budget supplémentaire : « pour 20k en plus, quelle nouvelle configuration ? », « avec 50 000 € de plus »,
+ * « j'ai 30 000 euros supplémentaires », « si j'ajoute 10k », « rallonge de 15 000 € ». Montant en € HT.
+ */
+export function parseExtraBudget(text: string): number | null {
+  const t = norm(text);
+  if (!/de plus|en plus|supplementaire|additionnel|rallonge|si j'ajoute|si je rajoute|si je mets|si j'investis|investir encore|en rab|de rab|budget en hausse/.test(t)) return null;
+  const m = t.match(new RegExp(String.raw`${NUM}\s*(k€|k\b|ke\b|keur|mille|m€|millions?)?\s*(?:d'|de )?(€|eur\b|euros?)?`, 'g'));
+  for (const raw of m ?? []) {
+    const g = raw.match(new RegExp(String.raw`${NUM}\s*(k€|k\b|ke\b|keur|mille|m€|millions?)?\s*(?:d'|de )?(€|eur\b|euros?)?`))!;
+    const v = amount(g[1], g[2] ?? '');
+    // un montant (unité monétaire ou ≥ 1 000) : « 50 personnes de plus » n'en est pas un
+    if (Number.isFinite(v) && (g[2] || g[3] || v >= 1000) && v >= 500) return Math.round(v);
+  }
+  return null;
+}
+
 export function parseCommand(text: string, selected: string | null): Command | null {
   const t = norm(text);
+  // ---- budget supplémentaire, autre disposition avec les mêmes modules
+  const extra = parseExtraBudget(text);
+  if (extra) return { kind: 'extend', budget: extra };
+  if (/(memes|meme) modules|reagence|rearrange|reorganise|autre disposition|autre agencement|redispose|meme materiel|sans (rien )?acheter/.test(t) && !/devis/.test(t)) return { kind: 'rearrange' };
   // ---- remplacer « remplace le Dome par un Hop »
   const rep = t.match(/(?:remplace|change|echange|substitue)\s+(.+?)\s+(?:par|avec|contre)\s+(.+)/);
   if (rep) {

@@ -49,7 +49,7 @@ export function norm(s: string): string {
 }
 
 /** « 500 000 », « 500k », « 0,5 M », « 1.2 million », « 500 mille » -> nombre. */
-function amount(num: string, unit = ''): number {
+export function amount(num: string, unit = ''): number {
   const n = Number(num.replace(/[\s.](?=\d{3}\b)/g, '').replace(/\s/g, '').replace(',', '.'));
   if (!Number.isFinite(n)) return NaN;
   const u = unit.trim();
@@ -58,7 +58,7 @@ function amount(num: string, unit = ''): number {
   return n;
 }
 
-const NUM = String.raw`(\d{1,3}(?:[ .]\d{3})+|\d+(?:[.,]\d+)?)`;
+export const NUM = String.raw`(\d{1,3}(?:[ .]\d{3})+|\d+(?:[.,]\d+)?)`;
 const AUD_LABEL: Record<Audience, string> = { kids: 'enfants', family: 'familles', sport: 'sportif (ados / adultes)', mixed: 'tout public' };
 
 export const eurFmt = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} €`;

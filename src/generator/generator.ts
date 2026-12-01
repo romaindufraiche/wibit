@@ -52,6 +52,18 @@ export interface GenParams {
   start?: Vec2;
   /** Parc en boucle fermée d'une forme donnée (rectangle, carré, cercle, ovale, triangle). */
   shape?: ParkShape;
+  /**
+   * Parc en réseau de boucles reliées (carrefours, traverses, plusieurs chemins). Par défaut : toujours
+   * avec « boucle », et environ quatre parcs sur cinq sinon, sur lac (jamais en piscine ni en parcours chronométré).
+   */
+  network?: boolean;
+}
+
+/** Style réseau retenu pour ces paramètres (voir GenParams.network). */
+export function wantsNetwork(site: Site, p: GenParams): boolean {
+  if (p.course || site.kind === 'pool') return false;
+  if (p.network !== undefined) return p.network;
+  return p.loop || hashSeed(`${p.seed}-style`) % 100 < 80;
 }
 
 export type ParkShape = 'rectangle' | 'carre' | 'cercle' | 'ovale' | 'triangle';
@@ -813,7 +825,8 @@ function attempt(site: Site, p: GenParams, rng: Rng): Builder {
   }
 
   // 1 à 2 obstacles d'échauffement après l'accès
-  if (p.loop && b.cap < p.capacity) {
+  const net = wantsNetwork(site, p);
+  if ((p.loop || net) && b.cap < p.capacity) {
     const warm = rng.int(0, 1);
     if (warm) {
       for (const t of rng.weightedOrder(b.obstacleCandidates(spec(b.mods[0].type), { expert: 0 }).map((c) => ({ ...c, w: c.w * (spec(c.item).diff <= 2 ? 3 : 0.3) })))) {
@@ -826,7 +839,7 @@ function attempt(site: Site, p: GenParams, rng: Rng): Builder {
     }
     if (cur) {
       // réseau de boucles reliées (le plus souvent), sinon une boucle simple
-      const after = (rng.next() < 0.75 ? tryNetwork(b, cur, p.capacity) : null) ?? b.tryRing(cur);
+      const after = (net && rng.next() < 0.9 ? tryNetwork(b, cur, p.capacity) : null) ?? b.tryRing(cur);
       if (after) cur = after;
       else if (!b.isFree(cur)) cur = null;
     }
@@ -854,7 +867,7 @@ function attempt(site: Site, p: GenParams, rng: Rng): Builder {
   }
 
   // deux parcours qui se font face : on les relie (boucle de plus, autre chemin possible)
-  if (p.loop) linkFacing(b);
+  if (p.loop || net) linkFacing(b);
   // postes de surveillance avant de fermer les extrémités : il reste des points d'accroche partout
   b.placeAccesses();
   b.placeWatch();
@@ -874,7 +887,7 @@ export function scorePark(project: Project, target: GenParams): number {
   let s = errors * 1000 + warnings * 25;
   s += (Math.abs(stats.capacity - target.capacity) / target.capacity) * 150;
   s -= variety * 3;
-  if (target.loop && !target.course) s += stats.loops === 0 ? 60 : -Math.min(4, stats.loops) * 12; // plusieurs boucles = plusieurs chemins
+  if ((target.loop || wantsNetwork(project.site, target)) && !target.course) s += stats.loops === 0 ? 60 : -Math.min(4, stats.loops) * 12; // plusieurs boucles = plusieurs chemins
   if (target.course) s -= longestRun(project.modules) * 2; // parcours le plus long possible
   if (target.bigSlide && !project.modules.some((m) => BIG_SLIDES.slice(0, 3).includes(m.type))) s += 40;
   return s;

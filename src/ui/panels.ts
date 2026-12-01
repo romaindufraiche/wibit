@@ -6,6 +6,7 @@ import type { Store } from '../editor/store';
 import { accessoryRows, eur, num } from '../io/export';
 import { AUDIENCE_LIMITS, edgeMarginOf } from '../rules/validate';
 import { icon } from './icons';
+import { openModuleSheet } from './moduleSheet';
 
 export const thumbs = new Map<string, string>();
 
@@ -80,7 +81,8 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
             <div class="meta"><span>${sizeOf(s)} · H ${num(s.H)} m</span></div>
           </div>
         </button>`);
-      card.onclick = () => onAdd(s.id);
+      // clic : la fiche du module (3D manipulable) ; glisser-déposer : directement dans la scène
+      card.onclick = () => openModuleSheet(s, { list: shown, onAdd: () => onAdd(s.id) });
       card.addEventListener('dragstart', (e) => {
         e.dataTransfer?.setData('text/wibit-module', s.id);
         if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';

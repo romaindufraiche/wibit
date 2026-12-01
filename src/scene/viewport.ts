@@ -629,6 +629,14 @@ export class Viewport {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     // clic molette : pas de défilement automatique du navigateur, la caméra tourne
     el.addEventListener('mousedown', (e) => e.button === 1 && e.preventDefault());
+    // double-clic : la caméra se recentre sur le point visé (module ou eau), sans changer d'angle ni de zoom
+    el.addEventListener('dblclick', (e) => {
+      if (this.penMode || this.flagMode || !this.controls.enabled) return;
+      this.raycaster.setFromCamera(this.ndc(e), this.camera);
+      const hit = this.raycaster.intersectObjects([...this.objs.values()].map((o) => o.model), true)[0];
+      const p = hit ? hit.point.clone().setY(0) : this.groundPoint(e);
+      if (p) this.glideTo(p);
+    });
     el.addEventListener('pointerdown', (e) => {
       this.downAt = { x: e.clientX, y: e.clientY };
       if (this.shoreEdit) {
@@ -946,6 +954,13 @@ export class Viewport {
     this.controls.update();
   }
 
+  private glide: { t: number; from: THREE.Vector3; to: THREE.Vector3; cam: THREE.Vector3 } | null = null;
+
+  /** Recentre la vue sur `p` en douceur (même angle, même distance). */
+  glideTo(p: THREE.Vector3) {
+    this.glide = { t: 0, from: this.controls.target.clone(), to: p.clone(), cam: this.camera.position.clone() };
+  }
+
   focusSelection() {
     const sel = this.store.selected();
     if (!sel.length) return this.frameAll();
@@ -976,6 +991,15 @@ export class Viewport {
     const dt = this.clock.getDelta();
     const t = this.clock.elapsedTime;
     this.onFrame?.(dt);
+    if (this.glide) {
+      const g = this.glide;
+      g.t = Math.min(1, g.t + dt / 0.45);
+      const k = 1 - Math.pow(1 - g.t, 3);
+      const d = g.to.clone().sub(g.from).multiplyScalar(k);
+      this.controls.target.copy(g.from).add(d);
+      this.camera.position.copy(g.cam).add(d);
+      if (g.t >= 1) this.glide = null;
+    }
     this.waterFx.update(dt);
     if (this.foam) this.foam.opacity = 0.4 + Math.sin(t * 1.3) * 0.15;
     if (this.controls.enabled) this.controls.update();

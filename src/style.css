@@ -2411,3 +2411,78 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
 
 /* nom de la solution : My Park + client */
 .brand-client{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:var(--lime,#c8d400);color:var(--navy,#003865);font-size:11px;font-weight:800;letter-spacing:.06em;vertical-align:2px}
+
+/* Modèles de parcs : parc affiché, parcs du compte */
+.tpl-current {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line, #e3ebf2);
+}
+.tpl-current h3,
+.tpl-saved h3 {
+  margin: 0 0 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.tpl-saved h3 .link {
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.budget-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.budget-row label {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted, #5d768e);
+}
+.budget-row input {
+  padding: 7px 9px;
+  border: 1px solid var(--line, #d5e0ea);
+  border-radius: 6px;
+  font: inherit;
+  width: 100%;
+}
+.tpl-current .note p {
+  margin: 4px 0 0;
+}
+.tpl-saved .saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.recent.current {
+  outline: 2px solid var(--lime, #c8d400);
+}
+.tpl-saved .open-page {
+  display: inline-block;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.recent.saved {
+  padding: 8px 10px;
+}
+.recent.saved .ico {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--sky, #e8f3fb);
+  color: var(--navy, #003462);
+}

@@ -1,0 +1,180 @@
+/* Fiche module (outil et page catalogue) */
+dialog.module-sheet {
+  width: min(1100px, 94vw);
+  height: min(680px, 90vh);
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 30px 80px rgba(0, 30, 60, 0.35);
+  overflow: hidden;
+  font-family: inherit;
+  color: #0f2a44;
+}
+dialog.module-sheet::backdrop {
+  background: rgba(5, 25, 45, 0.55);
+}
+dialog.module-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+.module-sheet header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  background: #003462;
+  color: #fff;
+  border-bottom: 3px solid #c8d400;
+}
+.module-sheet header small {
+  opacity: 0.75;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.module-sheet header h2 {
+  margin: 2px 0 0;
+  font-size: 22px;
+}
+.module-sheet .ms-nav {
+  display: flex;
+  gap: 6px;
+}
+.module-sheet .icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: #fff;
+  font-size: 20px;
+  cursor: pointer;
+}
+.module-sheet .icon:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.module-sheet .ms-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 330px;
+  min-height: 0;
+}
+.module-sheet .ms-3d {
+  position: relative;
+  min-height: 0;
+  background: radial-gradient(circle at 50% 35%, #ffffff, #dcecf8);
+  cursor: grab;
+}
+.module-sheet .ms-3d:active {
+  cursor: grabbing;
+}
+.module-sheet .ms-3d canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+.module-sheet .ms-hint {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  font-size: 12px;
+  color: #4b6580;
+  pointer-events: none;
+}
+.module-sheet .ms-tools {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 40, 80, 0.15);
+}
+.module-sheet .ms-tools button {
+  border: 0;
+  background: transparent;
+  padding: 7px 12px;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #003462;
+  cursor: pointer;
+}
+.module-sheet .ms-tools button.on {
+  background: #003462;
+  color: #fff;
+}
+.module-sheet aside {
+  padding: 18px 20px;
+  overflow: auto;
+  border-left: 1px solid #e3ebf2;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.module-sheet .ms-desc {
+  margin: 0;
+  color: #34506b;
+  line-height: 1.45;
+}
+.module-sheet dl {
+  margin: 0;
+  display: grid;
+  gap: 0;
+}
+.module-sheet dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid #eef3f7;
+  font-size: 14px;
+}
+.module-sheet dt {
+  color: #5d768e;
+}
+.module-sheet dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.module-sheet .ms-level {
+  color: #e08a00;
+  letter-spacing: 2px;
+}
+.module-sheet figure {
+  margin: 0;
+  border: 1px solid #e3ebf2;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.module-sheet figure img {
+  width: 100%;
+  display: block;
+  background: #f4f8fb;
+}
+.module-sheet figcaption {
+  font-size: 12px;
+  color: #5d768e;
+  padding: 6px 10px;
+}
+.module-sheet .ms-add {
+  margin-top: auto;
+  width: 100%;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .module-sheet .ms-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: 55% 1fr;
+  }
+  .module-sheet aside {
+    border-left: 0;
+    border-top: 1px solid #e3ebf2;
+  }
+}
