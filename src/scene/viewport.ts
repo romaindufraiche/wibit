@@ -387,6 +387,11 @@ export class Viewport {
     this.flagGroup.add(g);
   }
 
+  /** Modèle 3D affiché d'un module (pour lire sa géométrie réelle). */
+  moduleModel(uid: string): THREE.Object3D | undefined {
+    return this.objs.get(uid)?.model;
+  }
+
   sync() {
     this.buildSite();
     this.syncDecor();
