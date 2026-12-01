@@ -7,6 +7,7 @@ import { isOffshore, snapToShore } from '../editor/flag';
 import type { Audience, ModuleSpec, Placed, Project, Site, Vec2 } from '../core/types';
 import { AUDIENCE_LIMITS, RULES, computeStats, edgeMarginOf, validate } from '../rules/validate';
 import { hashSeed, makeRng, type Rng } from './rng';
+import { attemptShape } from './shapes';
 
 /*
  * Générateur de parc « aléatoire mais cohérent ».
@@ -48,7 +49,12 @@ export interface GenParams {
   course?: boolean;
   /** Point de départ du parc (drapeau posé sur la berge) : l'accès y est installé. */
   start?: Vec2;
+  /** Parc en boucle fermée d'une forme donnée (rectangle, carré, cercle, ovale, triangle). */
+  shape?: ParkShape;
 }
+
+export type ParkShape = 'rectangle' | 'carre' | 'cercle' | 'ovale' | 'triangle';
+export const SHAPE_LABELS: Record<ParkShape, string> = { rectangle: 'Rectangle', carre: 'Carré', cercle: 'Cercle', ovale: 'Ovale', triangle: 'Triangle' };
 
 /** Les produits à prévoir (ancrages, bouées, gilets…) représentent ~15 % du prix des modules. */
 export const ACCESSORY_FACTOR = 1.15;
@@ -251,10 +257,11 @@ export class Builder {
   }
 
   /** Essaie d'accrocher `type` au port ouvert `op`, éventuellement en imposant la direction de sortie. */
-  attach(type: string, op: OpenPort, wantDir?: { x: number; z: number }): Placed | null {
+  attach(type: string, op: OpenPort, wantDir?: { x: number; z: number }, inPort?: string): Placed | null {
     if (!this.isFree(op) || !this.canUse(type)) return null;
     const s = spec(type);
-    const inPorts = this.rng.shuffle([...s.ports]);
+    // inPort : connexion d'entrée imposée (géométrie identique d'un virage à l'autre, ex. Y-Connect)
+    const inPorts = this.rng.shuffle([...s.ports]).filter((p) => !inPort || p.id === inPort);
     for (const port of inPorts) {
       const tf = snapTransform(port, op);
       if (wantDir) {
@@ -285,7 +292,7 @@ export class Builder {
 
   // ------------------------------------------------------------ choix pondérés
 
-  private novelty(type: string, prev?: string) {
+  novelty(type: string, prev?: string) {
     const n = this.used.get(type) ?? 0;
     return (type === prev ? 0.08 : 1) / (1 + 1.5 * n);
   }
@@ -619,9 +626,10 @@ export class Builder {
    * surface ; à couverture égale, le plus loin possible des autres postes. Jamais accrochés à un autre
    * poste ni à moins de 12 m : pas de postes en enfilade.
    */
-  placeWatch(forCapacity = this.cap, allowStandalone = true) {
+  placeWatch(forCapacity = this.cap, allowStandalone = true, exactPosts = 0) {
     if (this.site.kind === 'pool') return; // surveillance depuis la plage du bassin
-    const needed = Math.max(1, Math.ceil(forCapacity / RULES.usersPerWatch));
+    // exactPosts : nombre de postes voulu (demande « ajoute des tours de garde »), sans autre critère
+    const needed = exactPosts || Math.max(1, Math.ceil(forCapacity / RULES.usersPerWatch));
     const types = this.allowed
       .filter((s) => s.role === 'watch' && s.ports.length > 0 && s.id !== 'watcharound' && s.category === 'watch')
       .sort((x, y) => watchRange(y) - watchRange(x))
@@ -630,7 +638,7 @@ export class Builder {
     for (let k = 0; k < needed + 6; k++) {
       const cov = coverage(this.mods);
       const watches = this.mods.filter((m) => spec(m.type).role === 'watch');
-      const enough = watches.length >= needed && cov.ratio >= COVERAGE_TARGET;
+      const enough = watches.length >= needed && (exactPosts > 0 || cov.ratio >= COVERAGE_TARGET);
       if (enough) break;
       const poor = this.mods.filter((m) => (cov.perModule.get(m.uid) ?? 1) < 0.5);
       const focus = poor.length ? poor : this.mods;
@@ -666,7 +674,7 @@ export class Builder {
         continue;
       }
       // la couverture ne progresse plus et la capacité est déjà surveillée : inutile d'en rajouter
-      if (watches.length >= needed && best.r <= cov.ratio + 0.01) break;
+      if (!exactPosts && watches.length >= needed && best.r <= cov.ratio + 0.01) break;
       if (!this.attach(best.t, best.f)) break;
     }
   }
@@ -966,13 +974,22 @@ export function extendPark(site: Site, existing: Placed[], params: GenParams, at
 export function generatePark(site: Site, params: GenParams, attempts = 14): GenResult {
   const base = hashSeed(params.seed);
   let best: { b: Builder; score: number } | null = null;
-  for (let k = 0; k < attempts; k++) {
+  let found = 0;
+  for (let k = 0; k < (params.shape ? Math.min(attempts, params.shape === 'triangle' ? 8 : 4) : attempts); k++) {
+    // forme : deux versions réussies suffisent pour choisir la meilleure
+    if (params.shape && found >= 2) break;
     const rng = makeRng(base + k * 7919);
-    const b = attempt(site, params, rng);
+    const b = params.shape ? attemptShape(site, params, rng) : attempt(site, params, rng);
     if (!b.mods.length) continue;
+    found++;
     const project: Project = { version: 1, name: '', site, audience: params.audience, modules: b.mods };
     const score = scorePark(project, params) + resourceScore(b, params);
     if (!best || score < best.score) best = { b, score };
+  }
+  if (!best && params.shape) {
+    // forme impossible ici : parc libre, en le signalant
+    const free = generatePark(site, { ...params, shape: undefined }, attempts);
+    return { ...free, log: [`Forme « ${SHAPE_LABELS[params.shape]} » impossible sur ce plan d’eau : agrandissez-le ou baissez la capacité. Parc libre proposé.`, ...free.log] };
   }
   if (!best) return { modules: [], attempts, score: Infinity, log: ['Aucun parc possible : plan d’eau trop petit ou trop peu profond.'] };
   // uid stables et lisibles
@@ -983,4 +1000,100 @@ export function generatePark(site: Site, params: GenParams, attempts = 14): GenR
   if (params.stock) log.push(`Stock utilisé : ${owned - left} / ${owned} modules.`);
   if (params.budget || params.stock) log.push(`Achats : ${Math.round(best.b.spent)} € HT de modules.`);
   return { modules, attempts, score: best.score, log, spent: best.b.spent, stockUsed: owned - left };
+}
+
+// ------------------------------------------------------------------ ajouts à un parc existant
+
+export interface AddResult {
+  /** Nouveaux modules (y compris les fins de parcours reposées sur une jonction). */
+  modules: Placed[];
+  /** Modules existants retirés (fin de parcours remplacée par une jonction qui la reprend). */
+  removed: string[];
+  /** Nombre de modules du type demandé effectivement ajoutés. */
+  added: number;
+  note?: string;
+}
+
+/**
+ * Ajoute des modules au parc affiché sans le régénérer : postes de surveillance (`watch`), toboggans
+ * (`slide`) ou un module du catalogue (son identifiant). Mêmes règles que le générateur : emprise,
+ * zones de glisse, écarts, postes répartis pour couvrir la plus grande zone.
+ * S'il ne reste aucune connexion libre, une fin de parcours est reposée sur une jonction qui accueille
+ * aussi le nouveau module : le parc reste d'un seul tenant.
+ */
+export function addToPark(site: Site, existing: Placed[], params: GenParams, what: string, count: number): AddResult {
+  const p2 = { ...params, budget: undefined, stock: undefined };
+  const rng = makeRng(hashSeed(`${params.seed}-add-${what}-${existing.length}`));
+  const ids = new Set(existing.map((m) => m.uid));
+  const result = (mods: Placed[], added: number, note?: string): AddResult => {
+    const now = new Set(mods.map((m) => m.uid));
+    return { modules: mods.filter((m) => !ids.has(m.uid)), removed: existing.filter((m) => !now.has(m.uid)).map((m) => m.uid), added, note };
+  };
+  if (what === 'watch') {
+    if (site.kind === 'pool') return { modules: [], removed: [], added: 0, note: 'En piscine, pas de tour de garde : le sauveteur surveille depuis la plage du bassin.' };
+    const b = new Builder(site, p2, rng);
+    b.seed(existing);
+    const have = existing.filter((m) => spec(m.type).role === 'watch').length;
+    b.placeWatch(b.cap, true, have + count);
+    const added = b.mods.filter((m) => !ids.has(m.uid) && spec(m.type).role === 'watch').length;
+    return result(b.mods, added, added < count ? 'Plus de place pour d’autres postes à au moins 8 m des existants.' : undefined);
+  }
+  const isSlide = what === 'slide';
+  const probe = new Builder(site, p2, rng);
+  const types = isSlide
+    ? probe.rng.weightedOrder(probe.terminalCandidates().filter((c) => spec(c.item).zones.some((z) => z.kind === 'slide')))
+    : probe.allowed.some((s) => s.id === what)
+      ? [what]
+      : [];
+  if (!types.length) return { modules: [], removed: [], added: 0, note: 'Ce module ne convient pas à ce plan d’eau (profondeur ou public).' };
+  const same = (id: string) => (isSlide ? spec(id).role === 'terminal' : id === what);
+  let cur = [...existing];
+  let added = 0;
+  const farFrom = (x: number, z: number) => {
+    const others = cur.filter((m) => same(m.type));
+    return others.length ? Math.min(...others.map((m) => Math.hypot(m.x - x, m.z - z))) : 0;
+  };
+  const tryTypes = (b: Builder, port: OpenPort) => types.slice(0, 6).some((t) => !!b.attach(t, port));
+  for (let k = 0; k < count; k++) {
+    let done = false;
+    // 1. une connexion libre (hors fins de parcours et postes de surveillance), la plus éloignée des modules du même type
+    {
+      const b = new Builder(site, p2, rng);
+      b.seed(cur);
+      const ports = b.free.filter((f) => !['terminal', 'watch'].includes(spec(b.mods.find((m) => m.uid === f.uid)!.type).role)).sort((p, q) => farFrom(q.x, q.z) - farFrom(p.x, p.z));
+      for (const f of ports.slice(0, 30)) if (tryTypes(b, f)) {
+        cur = b.mods;
+        done = true;
+        break;
+      }
+    }
+    // 2. une fin de parcours reposée sur une jonction : la jonction reprend la fin d'origine et accueille le nouveau module
+    if (!done) {
+      const ends = cur.filter((m) => spec(m.type).role === 'terminal' && spec(m.type).ports.length === 1).sort((p, q) => farFrom(q.x, q.z) - farFrom(p.x, p.z));
+      for (const T of ends.slice(0, 12)) {
+        const b = new Builder(site, p2, rng);
+        b.seed(cur.filter((m) => m.uid !== T.uid));
+        const tp = worldPorts(T, spec(T.type))[0];
+        const freed = b.free.find((f) => Math.hypot(f.x - tp.x, f.z - tp.z) < 0.3);
+        if (!freed) continue;
+        const mark = b.mods.length;
+        const j = b.attach('junction', freed);
+        if (!j) continue;
+        const jp = b.portsOf(j.uid);
+        const straight = jp.find((q) => q.dx * freed.dx + q.dz * freed.dz > 0.95);
+        // la fin d'origine dans l'axe, le nouveau module sur un côté
+        const okEnd = !!straight && !!b.attach(T.type, straight);
+        const side = b.portsOf(j.uid);
+        if (okEnd && side.some((q) => tryTypes(b, q))) {
+          cur = b.mods;
+          done = true;
+          break;
+        }
+        b.truncate(mark);
+      }
+    }
+    if (!done) break;
+    added++;
+  }
+  return result(cur, added, added < count ? 'Plus de place disponible pour d’autres modules de ce type sans enfreindre les règles.' : undefined);
 }

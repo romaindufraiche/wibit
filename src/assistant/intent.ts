@@ -1,4 +1,6 @@
+import { MODULES } from '../catalog/modules';
 import type { Audience } from '../core/types';
+import { SHAPE_LABELS, type ParkShape } from '../generator/generator';
 
 /*
  * Compréhension des demandes en français (sans service externe) : « j'ai un budget de 500 000 €,
@@ -19,6 +21,8 @@ export interface Brief {
   /** Plan d'eau demandé (m), sinon celui du projet. */
   lake?: { length: number; width: number };
   depth?: number;
+  /** Forme fermée demandée (rectangle, carré, cercle, ovale, triangle). */
+  shape?: ParkShape;
 }
 
 export type Action = 'generate' | 'variant' | 'help' | 'real_site' | 'quote' | 'unknown';
@@ -100,6 +104,18 @@ export function parseRequest(text: string, prev: Brief): Intent {
     k.add('capacity');
     u.push(`${b.capacity} personnes en même temps`);
     changed = true;
+  }
+
+  // ---- forme fermée (rectangle, carré, cercle, ovale, triangle)
+  const sh = parseShape(text);
+  if (sh) {
+    const next = sh === 'libre' ? undefined : sh;
+    if (next !== b.shape) {
+      b.shape = next;
+      changed = true;
+      u.push(next ? `parc en forme de ${shapeLabel(next)}, en boucle fermée` : 'forme libre');
+    }
+    k.add('shape');
   }
 
   // ---- plan d'eau
@@ -229,3 +245,59 @@ export const HELP = [
   'Je comprends le budget, le nombre de personnes, le public (enfants, familles, sportifs), l’intensité, les envies (toboggan, boucle, parcours chronométré, volley…) et la taille du plan d’eau.',
   'Ensuite : « moins cher », « plus grand », « plus facile », « une autre version », « sans toboggan »…',
 ];
+
+// ------------------------------------------------------------------ formes et ajouts
+
+/** « en forme de rectangle », « un parc circulaire », « triangle »… ; null = rien demandé, 'libre' = forme libre. */
+export function parseShape(text: string): ParkShape | 'libre' | null {
+  const t = norm(text);
+  if (/forme libre|sans forme|n'importe quelle forme|peu importe la forme/.test(t)) return 'libre';
+  const ctx = /forme|parc|boucle|circuit|parcours|ferme|en (rectangle|carre|cercle|rond|ovale|triangle)/.test(t);
+  if (/\btriang/.test(t)) return 'triangle';
+  if (/\bova(le|l)\b|ellips/.test(t)) return 'ovale';
+  if (/cercle|circulaire/.test(t) || (/\brond\b/.test(t) && ctx)) return 'cercle';
+  if (/\bcarre\b/.test(t) && ctx && !/metres? carres?|m2|m²/.test(t)) return 'carre';
+  if (/rectangl/.test(t)) return 'rectangle';
+  return null;
+}
+
+export interface AddRequest {
+  /** 'watch', 'slide' ou identifiant d'un module du catalogue. */
+  what: string;
+  count: number;
+  /** Libellé pour la réponse (« tours de garde », « Dome »…). */
+  label: string;
+}
+
+const WORD_NUM: Record<string, number> = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10 };
+
+/**
+ * « ajoute-moi des tours de garde », « ajoute 2 toboggans », « plus de trampolines », « mets un Dome »,
+ * « plus de ceci » (module sélectionné dans la scène). Null si ce n'est pas une demande d'ajout.
+ */
+export function parseAdd(text: string, selected: string | null): AddRequest | null {
+  const t = norm(text);
+  const verb = /(ajout|rajout|\bmets?\b|\bplace\b|\bpose\b|plus de|davantage|encore|il (me |nous )?faut|rajoute)/.test(t);
+  if (!verb) return null;
+  const nm = t.match(/(?:ajout\w*|rajout\w*|mets?|place|pose|encore|faut)(?:[- ]moi| nous)?\s+(\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\b/);
+  const count = nm ? Math.min(10, Number(nm[1]) || WORD_NUM[nm[1]] || 1) : /\b(des|quelques|plus de|davantage)\b/.test(t) ? 2 : 1;
+  if (/(plus de|encore|ajoute|rajoute|mets|un autre|une autre)\s*(de\s*)?(ceci|ca|cela|celui[- ]ci|celle[- ]ci|ce module|le meme|la meme|pareil)/.test(t)) {
+    if (!selected) return { what: '', count, label: '' };
+    const name = MODULES.find((m) => m.id === selected)?.name ?? selected;
+    return { what: selected, count, label: name };
+  }
+  if (/tours? de (garde|surveillance)|postes? de (surveillance|garde|secours|sauveteur)|surveillan|guard ?towers?|maitres?[- ]nageurs?|sauveteurs?|miradors?/.test(t)) return { what: 'watch', count, label: count > 1 ? 'postes de surveillance' : 'poste de surveillance' };
+  if (/tobog+ans?|glissades?|glissieres?/.test(t)) return { what: 'slide', count, label: count > 1 ? 'toboggans' : 'toboggan' };
+  // un module du catalogue nommé (le nom le plus long d'abord : « ActionTower XXL » avant « ActionTower »)
+  for (const m of [...MODULES].sort((a, b) => b.name.length - a.name.length)) {
+    const n = norm(m.name);
+    if (n.length >= 3 && new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`).test(t)) return { what: m.id, count, label: m.name };
+  }
+  if (/trampolines?/.test(t)) {
+    const tr = MODULES.find((m) => /trampoline/i.test(m.name));
+    if (tr) return { what: tr.id, count, label: tr.name };
+  }
+  return null;
+}
+
+export const shapeLabel = (s: ParkShape) => SHAPE_LABELS[s].toLowerCase();

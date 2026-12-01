@@ -20,6 +20,7 @@ export function briefFrom(p: GenParams): Brief {
     standalones: p.standalones,
     course: !!p.course,
     budget: p.budget ?? 0,
+    shape: p.shape,
   };
 }
 
@@ -58,6 +59,7 @@ export function planPark(brief: Brief, current: Project, seed: string, currentTo
     standalones: brief.standalones,
     course: brief.course,
     budget: budget > 0 ? budget : undefined,
+    shape: brief.shape,
     seed,
   };
   let { site, resizable } = siteFor(brief, current.site);
@@ -84,6 +86,8 @@ export function planPark(brief: Brief, current: Project, seed: string, currentTo
 
   const st = ev.stats;
   const out: string[] = [];
+  const shapeNote = res.log.find((l) => l.startsWith('Forme '));
+  if (shapeNote) out.push(shapeNote);
   out.push(`Voici votre parc : ${st.modules} modules, ${st.capacity} personnes en même temps, ${eurFmt(st.total)} HT${params.budget ? ` (budget ${eurFmt(params.budget)})` : ''}.`);
   if (params.budget && st.capacity < brief.capacity * 0.92) {
     const perHead = st.total / Math.max(1, st.capacity);

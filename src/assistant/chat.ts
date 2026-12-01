@@ -3,7 +3,7 @@ import type { GenParams } from '../generator/generator';
 import { randomSeed } from '../generator/rng';
 import { icon } from '../ui/icons';
 import { esc } from '../ui/panels';
-import { EXPLICIT, HELP, eurFmt, norm, parseRequest, type Action, type Brief } from './intent';
+import { EXPLICIT, HELP, eurFmt, norm, parseAdd, parseRequest, parseShape, shapeLabel, type Action, type Brief } from './intent';
 import { briefFrom, planPark, type PlanResult } from './planner';
 
 /*
@@ -21,6 +21,10 @@ export interface ChatHost {
   openRealSite: () => void;
   requestQuote: () => void;
   track: (type: string, data?: Record<string, unknown>) => void;
+  /** Type du module sélectionné dans la scène (« plus de ceci »). */
+  selectedType: () => string | null;
+  /** Ajoute des modules au parc affiché ; renvoie le nombre ajouté et une remarque éventuelle. */
+  addModules: (what: string, count: number) => { added: number; note?: string; summary: string };
 }
 
 interface Msg {
@@ -61,6 +65,7 @@ function briefLines(b: Brief, known: Set<string>): [string, string][] {
   rows.push(['Intensité', `${b.intensity}/5`]);
   const opts = [b.course ? 'parcours chronométré' : '', b.loop && !b.course ? 'boucle InfinityLoop' : '', b.bigSlide ? 'grand toboggan' : '', b.standalones ? 'modules autonomes' : ''].filter(Boolean);
   rows.push(['Envies', opts.length ? opts.join(', ') : 'aucune en particulier']);
+  if (b.shape) rows.push(['Forme', `${shapeLabel(b.shape)}, boucle fermée`]);
   if (b.lake) rows.push(["Plan d'eau", `${b.lake.length} × ${b.lake.width} m`]);
   if (b.depth) rows.push(['Profondeur', `${b.depth} m`]);
   return rows;
@@ -231,6 +236,22 @@ export function initAssistant(host: ChatHost) {
       known.clear();
       proposed = false;
     }
+    // « ajoute des tours de garde », « plus de toboggans », « plus de ceci » : ajout au parc affiché
+    const add = parseAdd(text, host.selectedType());
+    if (add) {
+      typing.remove();
+      if (!add.what) say('assistant', 'Sélectionnez d’abord le module dans la scène (clic dessus), puis redemandez « plus de ceci ».');
+      else if (!host.project().modules.length) say('assistant', 'Il n’y a pas encore de parc : décrivez-le ou cliquez « Proposer un parc », puis je pourrai y ajouter des modules.');
+      else {
+        const r = host.addModules(add.what, add.count);
+        say('assistant', r.added ? [`J’ai ajouté ${r.added} ${add.label}${r.added < add.count ? ` (sur ${add.count} demandés)` : ''}.`, r.summary, ...(r.note ? [r.note] : [])] : [r.note ?? `Impossible d’ajouter ${add.label} ici sans enfreindre les règles.`]);
+        host.track('assistant', { action: 'add', what: add.what, count: add.count, added: r.added });
+      }
+      setChips(FOLLOW_UPS);
+      busy = false;
+      input.focus();
+      return;
+    }
     const current = currentBrief();
     let next: Brief;
     let action: Action | 'answer';
@@ -239,6 +260,11 @@ export function initAssistant(host: ChatHost) {
     const ai = await remote(text, current);
     if (ai) {
       next = ai.brief;
+      const sh = parseShape(text);
+      if (sh) {
+        next = { ...next, shape: sh === 'libre' ? undefined : sh };
+        ai.keys.push('shape');
+      }
       action = ai.action;
       intro = ai.reply ? [ai.reply] : [];
       keys = ai.keys;

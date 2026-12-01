@@ -6,7 +6,7 @@ import type { Placed, Project } from './core/types';
 import { Store, emptyProject } from './editor/store';
 import { naturalOutline } from './core/region';
 import { followStroke } from './generator/freehand';
-import { DEFAULT_PARAMS, generatePark, type GenParams } from './generator/generator';
+import { DEFAULT_PARAMS, SHAPE_LABELS, addToPark, generatePark, type GenParams } from './generator/generator';
 import { randomSeed } from './generator/rng';
 import { TEMPLATES } from './generator/templates';
 import { autosave, downloadCSV, downloadJSON, downloadPNG, loadAutosave, parseProject, printReport, projectFromHash, shareLink } from './io/export';
@@ -202,7 +202,8 @@ function runGenerator(params: GenParams, opts: { site?: Project['site']; name?: 
   track(opts.name ? 'template' : 'generate', { seed: params.seed, capacity: params.capacity, budget: params.budget ?? 0, modules: res.modules.length });
   if (!opts.name) rememberGeneration();
   const st = store.derived.stats;
-  toast(`${st.modules} modules · ${st.capacity} personnes · ${eur(st.total)}${st.loops ? ' · boucle' : ''} — variante « ${params.seed} »`);
+  if (params.shape && res.log[0]?.startsWith('Forme')) toast(res.log[0], 6000);
+  else toast(`${st.modules} modules · ${st.capacity} personnes · ${eur(st.total)}${st.loops ? ' · boucle' : ''}${params.shape ? ` · forme ${SHAPE_LABELS[params.shape].toLowerCase()}` : ''} — variante « ${params.seed} »`);
 }
 
 let decorSeq = 0;
@@ -236,6 +237,7 @@ function openGeneratorDialog() {
     <div class="dlg-head"><h2>Générer un parc</h2><p>Un parc complet et cohérent : accès, parcours rythmé, jonctions, boucle, toboggans en fin de parcours, surveillance et balisage.</p></div>
     <div class="dlg-body"><div class="fields">
       <label class="field full">Public${seg('audience', (Object.keys(AUDIENCE_LIMITS) as GenParams['audience'][]).map((a) => [a, AUDIENCE_LIMITS[a].label.split(' (')[0]]), p.audience)}</label>
+      <label class="field full">Forme du parc${seg('shape', [['', 'Libre'], ...(Object.entries(SHAPE_LABELS) as [string, string][])], p.shape ?? '')}</label>
       <label class="field full">Capacité visée<div class="range-row"><input type="range" min="15" max="250" step="5" data-k="capacity" value="${p.capacity}"><output>${p.capacity}</output></div></label>
       <label class="field full">Intensité<div class="range-row"><input type="range" min="1" max="5" step="1" data-k="intensity" value="${p.intensity}"><output>${p.intensity}</output></div></label>
       <label class="field full">Budget maximum (HT, produits à prévoir inclus)<div class="range-row"><input type="range" min="0" max="1000000" step="10000" data-k="budget" value="${p.budget ?? 0}"><output>${p.budget ? eur(p.budget) : 'Sans limite'}</output></div></label>
@@ -249,7 +251,7 @@ function openGeneratorDialog() {
       b.onclick = () => {
         g.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
         b.classList.add('on');
-        (p as any)[g.dataset.seg!] = b.dataset.v;
+        (p as any)[g.dataset.seg!] = b.dataset.v || undefined;
       };
     }),
   );
@@ -1008,6 +1010,25 @@ const assistant = initAssistant({
   openRealSite: () => void openRealSite(),
   requestQuote,
   track,
+  selectedType: () => store.selected()[0]?.type ?? null,
+  addModules: (what, count) => {
+    const before = store.derived.stats;
+    const r = addToPark(store.project.site, store.project.modules, { ...genParams, audience: store.project.audience }, what, count);
+    if (r.modules.length) {
+      const fresh = r.modules.map((m) => ({ ...m, uid: store.newUid() }));
+      const gone = new Set(r.removed);
+      store.update((p) => (p.modules = [...p.modules.filter((m) => !gone.has(m.uid)), ...fresh]));
+      store.select(fresh.map((m) => m.uid));
+      viewport.focusSelection();
+    }
+    const st = store.derived.stats;
+    const errs = store.derived.issues.filter((i) => i.level === 'error').length;
+    return {
+      added: r.added,
+      note: r.note,
+      summary: `Le parc passe à ${st.modules} modules, ${st.capacity} personnes, ${eur(st.total)} HT (+${eur(st.total - before.total)})${errs ? ` · ${errs} erreur${errs > 1 ? 's' : ''} de règles à vérifier` : ''}. Les nouveaux modules sont sélectionnés : Ctrl+Z pour annuler.`,
+    };
+  },
 });
 
 // ------------------------------------------------ rafraîchissement
