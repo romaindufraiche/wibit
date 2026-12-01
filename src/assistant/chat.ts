@@ -5,6 +5,7 @@ import { icon } from '../ui/icons';
 import { esc } from '../ui/panels';
 import { EXPLICIT, HELP, eurFmt, norm, parseAdd, parseRequest, parseShape, shapeLabel, type Action, type Brief } from './intent';
 import { briefFrom, planPark, type PlanResult } from './planner';
+import { parseCommand, type Command } from './commands';
 
 /*
  * Assistant de conception : on discute du projet (budget, personnes, public, envies…), l'assistant
@@ -23,6 +24,8 @@ export interface ChatHost {
   track: (type: string, data?: Record<string, unknown>) => void;
   /** Type du module sélectionné dans la scène (« plus de ceci »). */
   selectedType: () => string | null;
+  /** Exécute une demande directe (retirer, remplacer, corriger, vue, export, question…) ; renvoie la réponse. */
+  run: (cmd: Command) => string[];
   /** Ajoute des modules au parc affiché ; renvoie le nombre ajouté et une remarque éventuelle. */
   addModules: (what: string, count: number) => { added: number; note?: string; summary: string };
 }
@@ -43,7 +46,7 @@ const EXAMPLES = [
   'Un parc familial pour 80 personnes avec un grand toboggan',
   'Un petit parc pour enfants, budget 150 000 €',
 ];
-const FOLLOW_UPS = ['Une autre version', 'Moins cher', 'Plus grand', 'Plus facile', 'Recevoir mon devis'];
+const FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Ajoute un toboggan', 'Corrige les erreurs', 'Moins cher', 'Recevoir mon devis'];
 const AUD: Record<Brief['audience'], string> = { kids: 'Enfants', family: 'Familles', sport: 'Sportif (ados / adultes)', mixed: 'Tout public' };
 
 /** Question suivante quand une information clé manque. */
@@ -235,6 +238,18 @@ export function initAssistant(host: ChatHost) {
       brief = null;
       known.clear();
       proposed = false;
+    }
+    // demandes directes : retirer, remplacer, corriger, vues, exports, enregistrer, renommer, questions
+    const cmd = parseCommand(text, host.selectedType());
+    const needsPark = cmd && ['remove', 'replace', 'fix'].includes(cmd.kind);
+    if (cmd && (!needsPark || host.project().modules.length)) {
+      typing.remove();
+      say('assistant', host.run(cmd));
+      host.track('assistant', { action: cmd.kind });
+      setChips(FOLLOW_UPS);
+      busy = false;
+      input.focus();
+      return;
     }
     // « ajoute des tours de garde », « plus de toboggans », « plus de ceci » : ajout au parc affiché
     const add = parseAdd(text, host.selectedType());

@@ -106,6 +106,16 @@ export function parseRequest(text: string, prev: Brief): Intent {
     changed = true;
   }
 
+  // ---- « 50 personnes de plus », « 30 places de moins »
+  const delta = t.match(/(\d+)\s*(?:personnes|places|baigneurs)\s*(?:de )?(plus|moins|supplementaires?)/);
+  if (delta) {
+    const d = Number(delta[1]) * (delta[2] === 'moins' ? -1 : 1);
+    b.capacity = Math.max(15, Math.min(400, prev.capacity + d));
+    k.add('capacity');
+    u.push(`${b.capacity} personnes (${d > 0 ? '+' : ''}${d})`);
+    changed = true;
+  }
+
   // ---- forme fermée (rectangle, carré, cercle, ovale, triangle)
   const sh = parseShape(text);
   if (sh) {
@@ -240,10 +250,13 @@ export const EXPLICIT = /propos|genere|generer|cree|creer|construi|montre|fais[-
 
 /** Aide affichée par l'assistant. */
 export const HELP = [
-  'Décrivez simplement votre projet, par exemple :',
-  '« J’ai un budget de 500 000 €, je veux un parc pour 200 personnes avec un parcours sportif pour des challenges chronométrés. »',
-  'Je comprends le budget, le nombre de personnes, le public (enfants, familles, sportifs), l’intensité, les envies (toboggan, boucle, parcours chronométré, volley…) et la taille du plan d’eau.',
-  'Ensuite : « moins cher », « plus grand », « plus facile », « une autre version », « sans toboggan »…',
+  'Décrivez votre projet, ou demandez directement. Quelques exemples :',
+  'Concevoir : « budget 500 000 €, 200 personnes, parcours chronométré » · « un parc familial pour 80 personnes avec un grand toboggan » · « un parc en forme de cercle » (rectangle, carré, ovale, triangle) · « lac de 200 × 120 m, profondeur 3 m ».',
+  'Retoucher : « moins cher », « plus grand », « plus facile », « une autre version », « 50 personnes de plus », « sans boucle ».',
+  'Ajouter : « ajoute-moi des tours de garde », « ajoute 2 toboggans », « mets un Dome », « plus de ceci » (module sélectionné).',
+  'Retirer, remplacer : « enlève les toboggans », « supprime ceci », « remplace le Dome par un Hop », « corrige les erreurs ».',
+  'Questionner : « combien ça coûte ? », « combien de personnes ? », « est-ce conforme ? », « quelle taille fait le parc ? », « liste des modules », « c’est quoi un Swing ? ».',
+  'Montrer et sortir : « vue de dessus », « lance le mode Play », « fais-moi le devis PDF », « exporte en Excel », « lien de partage », « enregistre le parc », « appelle le parc Lagon bleu », « demande un devis ».',
 ];
 
 // ------------------------------------------------------------------ formes et ajouts

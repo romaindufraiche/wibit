@@ -7,6 +7,8 @@ import { Store, emptyProject } from './editor/store';
 import { naturalOutline } from './core/region';
 import { followStroke } from './generator/freehand';
 import { DEFAULT_PARAMS, SHAPE_LABELS, addToPark, generatePark, type GenParams } from './generator/generator';
+import { fixErrors, removeFromPark, replaceInPark, type EditResult } from './generator/edit';
+import { answer, matcher, type Command } from './assistant/commands';
 import { randomSeed } from './generator/rng';
 import { TEMPLATES } from './generator/templates';
 import { autosave, downloadCSV, downloadJSON, downloadPNG, loadAutosave, parseProject, printReport, projectFromHash, shareLink } from './io/export';
@@ -995,6 +997,61 @@ function requestQuote() {
 
 // ------------------------------------------------ assistant de conception
 
+/** Demandes directes à l'assistant : retirer, remplacer, corriger, vues, exports, enregistrer, renommer, questions. */
+function runCommand(cmd: Command): string[] {
+  const before = store.derived.stats;
+  const params = { ...genParams, audience: store.project.audience };
+  const applyEdit = (r: EditResult, verb: string, label: string): string[] => {
+    if (!r.done) return r.notes.length ? r.notes : [`Aucun ${label} à ${verb} dans le parc.`];
+    store.update((p) => (p.modules = r.modules));
+    const st = store.derived.stats;
+    const errs = store.derived.issues.filter((i) => i.level === 'error').length;
+    return [...r.notes, `Le parc passe à ${st.modules} modules, ${st.capacity} personnes, ${eur(st.total)} HT (${st.total >= before.total ? '+' : '−'}${eur(Math.abs(st.total - before.total))})${errs ? ` · ${errs} erreur${errs > 1 ? 's' : ''} : « corrige les erreurs »` : ''}. Ctrl+Z pour annuler.`];
+  };
+  switch (cmd.kind) {
+    case 'remove': {
+      if (!cmd.target.what) return ['Sélectionnez d’abord le module dans la scène (clic dessus), puis redemandez.'];
+      const r = removeFromPark(store.project.site, store.project.modules, params, matcher(cmd.target, store.selection), cmd.count);
+      return [`J’ai retiré ${r.done} ${cmd.target.label}.`, ...applyEdit(r, 'retirer', cmd.target.label)].slice(r.done ? 0 : 1);
+    }
+    case 'replace': {
+      if (!cmd.from.what) return ['Sélectionnez d’abord le module à remplacer, puis redemandez.'];
+      const r = replaceInPark(store.project.site, store.project.modules, params, matcher(cmd.from, store.selection), cmd.to.what, cmd.count);
+      return [`J’ai remplacé ${r.done} ${cmd.from.label} par ${cmd.to.label}.`, ...applyEdit(r, 'remplacer', cmd.from.label)].slice(r.done ? 0 : 1);
+    }
+    case 'fix': {
+      if (!store.derived.issues.some((i) => i.level === 'error')) return ['Le parc n’a aucune erreur de règles.'];
+      const r = fixErrors(store.project.site, store.project.modules, params, store.project.audience);
+      return [`J’ai corrigé ${r.done} point${r.done > 1 ? 's' : ''}.`, ...applyEdit(r, 'corriger', 'erreur')].slice(r.done ? 0 : 1);
+    }
+    case 'view':
+      if (cmd.view === 'top') viewport.frameAll(true);
+      else if (cmd.view === 'play') startPlay();
+      else if (cmd.view === 'stop') play.stop();
+      else viewport.frameAll();
+      return [{ top: 'Vue de dessus.', '3d': 'Vue 3D.', play: 'Mode Play lancé : Échap pour revenir.', stop: 'Mode Play arrêté.', frame: 'Vue recentrée sur le parc.' }[cmd.view]];
+    case 'export': {
+      if (!store.project.modules.length) return ['Il n’y a pas encore de parc à exporter.'];
+      const go = () => actions[cmd.format](document.body);
+      if (!account.loggedIn) {
+        askAccount('export', go);
+        return ['Les exports demandent un compte gratuit : je vous ouvre la création de compte, l’export part juste après.'];
+      }
+      go();
+      return [{ report: 'Devis PDF ouvert dans un nouvel onglet.', csv: 'Liste Excel (.csv) téléchargée.', png: 'Capture d’écran téléchargée.', json: 'Fichier projet téléchargé.', share: 'Lien de partage copié.', 'anchors-gpx': 'Plan d’ancrage GPS (.gpx) téléchargé.', 'anchors-kml': 'Plan d’ancrage (.kml) téléchargé.', 'anchors-print': 'Plan d’ancrage imprimable ouvert.' }[cmd.format]];
+    }
+    case 'save':
+      void actions.save(document.body);
+      return [account.loggedIn ? 'Parc enregistré dans votre compte.' : 'Pour enregistrer, créez votre compte gratuit : je vous ouvre la fenêtre.'];
+    case 'rename':
+      store.update((p) => (p.name = cmd.name.slice(0, 80)));
+      nameInput.value = store.project.name;
+      return [`Le parc s’appelle maintenant « ${store.project.name} ».`];
+    case 'question':
+      return answer(cmd.topic, store.project, cmd.module);
+  }
+}
+
 const assistant = initAssistant({
   project: () => store.project,
   params: () => ({ ...genParams, audience: store.project.audience }),
@@ -1011,6 +1068,7 @@ const assistant = initAssistant({
   requestQuote,
   track,
   selectedType: () => store.selected()[0]?.type ?? null,
+  run: (cmd) => runCommand(cmd),
   addModules: (what, count) => {
     const before = store.derived.stats;
     const r = addToPark(store.project.site, store.project.modules, { ...genParams, audience: store.project.audience }, what, count);
