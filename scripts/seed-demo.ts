@@ -54,7 +54,7 @@ async function main() {
   const now = Date.now();
   let created = 0;
   for (const [i, [name, company]] of PEOPLE.entries()) {
-    const email = `${name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]+/g, '.')}${Date.now() % 1000}@demo.parkcraft.fr`;
+    const email = `${name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]+/g, '.')}@demo.parkcraft.fr`;
     const signup = now - rng.int(2, 29) * DAY;
     const user = await store.createUser({ email, name, company: `${company} (démo)`, phone: `06 ${rng.int(10, 99)} ${rng.int(10, 99)} ${rng.int(10, 99)} ${rng.int(10, 99)}`, pass, created_at: new Date(signup).toISOString() });
     const events: { user_id: number; park_id?: number | null; type: string; data?: unknown; created_at: string }[] = [];
