@@ -7,6 +7,7 @@ import { isOffshore, snapToShore } from '../editor/flag';
 import type { Audience, ModuleSpec, Placed, Project, Site, Vec2 } from '../core/types';
 import { AUDIENCE_LIMITS, RULES, computeStats, edgeMarginOf, validate } from '../rules/validate';
 import { hashSeed, makeRng, type Rng } from './rng';
+import { linkFacing, tryNetwork } from './network';
 import { attemptShape } from './shapes';
 
 /*
@@ -131,6 +132,11 @@ export class Builder {
   seed(existing: Placed[]) {
     this.mods = existing.map((m) => ({ ...m }));
     this.lockCount = this.mods.length;
+    // identifiants nouveaux : après ceux déjà présents (ajouts successifs au même parc)
+    for (const m of this.mods) {
+      const k = /^g(\d+)$/.exec(m.uid);
+      if (k) this.n = Math.max(this.n, Number(k[1]));
+    }
     this.rebuild();
   }
 
@@ -819,7 +825,8 @@ function attempt(site: Site, p: GenParams, rng: Rng): Builder {
       }
     }
     if (cur) {
-      const after = b.tryRing(cur);
+      // réseau de boucles reliées (le plus souvent), sinon une boucle simple
+      const after = (rng.next() < 0.75 ? tryNetwork(b, cur, p.capacity) : null) ?? b.tryRing(cur);
       if (after) cur = after;
       else if (!b.isFree(cur)) cur = null;
     }
@@ -846,6 +853,8 @@ function attempt(site: Site, p: GenParams, rng: Rng): Builder {
     b.growTrail(op, rng.int(1, 4), p.capacity);
   }
 
+  // deux parcours qui se font face : on les relie (boucle de plus, autre chemin possible)
+  if (p.loop) linkFacing(b);
   // postes de surveillance avant de fermer les extrémités : il reste des points d'accroche partout
   b.placeAccesses();
   b.placeWatch();
@@ -865,7 +874,7 @@ export function scorePark(project: Project, target: GenParams): number {
   let s = errors * 1000 + warnings * 25;
   s += (Math.abs(stats.capacity - target.capacity) / target.capacity) * 150;
   s -= variety * 3;
-  if (target.loop && !target.course && stats.loops === 0) s += 60;
+  if (target.loop && !target.course) s += stats.loops === 0 ? 60 : -Math.min(4, stats.loops) * 12; // plusieurs boucles = plusieurs chemins
   if (target.course) s -= longestRun(project.modules) * 2; // parcours le plus long possible
   if (target.bigSlide && !project.modules.some((m) => BIG_SLIDES.slice(0, 3).includes(m.type))) s += 40;
   return s;
@@ -1066,6 +1075,24 @@ export function addToPark(site: Site, existing: Placed[], params: GenParams, wha
         done = true;
         break;
       }
+      // 1 bis. pas la place directement : un module de liaison d'abord (Junction ou obstacle simple), puis le module
+      if (!done)
+        for (const f of ports.slice(0, 30)) {
+          const mark = b.mods.length;
+          for (const link of ['junction', 'plank', 'base', 'bridge']) {
+            if (!b.canUse(link)) continue;
+            const l = b.attach(link, f);
+            if (l && b.portsOf(l.uid).some((q) => tryTypes(b, q))) {
+              done = true;
+              break;
+            }
+            b.truncate(mark);
+          }
+          if (done) {
+            cur = b.mods;
+            break;
+          }
+        }
     }
     // 2. une fin de parcours reposée sur une jonction : la jonction reprend la fin d'origine et accueille le nouveau module
     if (!done) {
@@ -1090,6 +1117,27 @@ export function addToPark(site: Site, existing: Placed[], params: GenParams, wha
           break;
         }
         b.truncate(mark);
+      }
+    }
+    // 3. un obstacle droit de 3 m remplacé par une Junction (même longueur) : son côté libre accueille le module
+    if (!done && probe.canUse('junction')) {
+      const straights3 = cur
+        .filter((m) => {
+          const s = spec(m.type);
+          return s.role === 'obstacle' && s.L === 3 && s.ports.length === 2 && s.ports[0].dx * s.ports[1].dx < -0.99 && Math.abs(s.ports[0].z) < 0.01 && Math.abs(s.ports[1].z) < 0.01;
+        })
+        .sort((p, q) => farFrom(q.x, q.z) - farFrom(p.x, p.z));
+      for (const O of straights3.slice(0, 20)) {
+        const b = new Builder(site, p2, rng);
+        b.seed(cur.filter((m) => m.uid !== O.uid));
+        const tf = { x: O.x, z: O.z, rot: O.rot };
+        if (!b.fits(spec('junction'), tf, null)) continue;
+        const j = b.place('junction', tf);
+        if (b.portsOf(j.uid).some((q) => tryTypes(b, q))) {
+          cur = b.mods;
+          done = true;
+          break;
+        }
       }
     }
     if (!done) break;

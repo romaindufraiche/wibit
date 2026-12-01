@@ -85,7 +85,7 @@ function layouts(shape: ParkShape, P: number): Seg[][] {
 }
 
 /** Suite de modules droits (3 ou 6 m entre connexions) remplissant exactement `len` mètres. */
-function straights(b: Builder, len: number): string[] | null {
+export function straights(b: Builder, len: number): string[] | null {
   const pool = b.usable().filter((s) => (s.role === 'obstacle' || (s.role === 'tower' && s.H < 2.6)) && s.ports.length === 2 && (s.L === 3 || s.L === 6) && s.W <= 3.2 && s.ports[0].w <= 2);
   if (!pool.length) return len === 0 ? [] : null;
   const seq: string[] = [];
@@ -103,7 +103,7 @@ function straights(b: Builder, len: number): string[] | null {
 }
 
 /** Pose un module dont une connexion libre part exactement selon `h` ; renvoie cette connexion. */
-function step(b: Builder, type: string, cur: OpenPort, h: Vec2): OpenPort | null | undefined {
+export function step(b: Builder, type: string, cur: OpenPort, h: Vec2): OpenPort | null | undefined {
   // Y-Connect toujours pris par son entrée « a » : décalage identique à chaque virage, la forme se referme exactement
   const pl = b.attach(type, cur, h, type === 'y-connect' ? 'a' : undefined);
   if (!pl) return undefined; // impossible
