@@ -235,7 +235,7 @@ export function parksFlyout(host: ParksHost, rerender: () => void): HTMLElement 
   }
   const el = h(`<div>
     <h3>${host.mode() === "pool" ? "Mes projets de piscine" : "Mes projets de parc"} <span class="muted-inline">${esc(account.user!.email)}</span></h3>
-    <div class="btn-row" style="margin:0 0 12px">
+    <div class="btn-row park-actions" style="margin:0 0 12px">
       <button class="btn primary" data-a="save">${icon('cloud', 15)} Enregistrer le parc affiché</button>
       <button class="btn" data-a="import">Importer un parc…</button>
     </div>

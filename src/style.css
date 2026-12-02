@@ -1173,11 +1173,25 @@ select {
 
 /* ------------------------------------------------ mon parc & saison */
 .muted-inline {
-  float: right;
+  display: block;
+  margin-top: 4px;
   color: var(--muted);
   letter-spacing: 0;
   text-transform: none;
   font-weight: 600;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.park-actions {
+  display: grid !important;
+  grid-template-columns: 1fr;
+}
+.park-actions .btn {
+  width: 100%;
+  justify-content: center;
+  white-space: nowrap;
 }
 .inv-list {
   display: flex;
